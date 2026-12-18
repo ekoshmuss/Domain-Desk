@@ -124,7 +124,7 @@ partial class Desk {
   page.Controls.Add(card);
   card.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version,Font=big,Left=26,Top=22,ForeColor=blue,AutoSize=true});
   card.Controls.Add(new Label{Text="Управление компьютерами Active Directory, подключение по RDP,\nмониторинг контроллеров домена и журнал действий.",Font=normal,Left=30,Top=80,ForeColor=ink,AutoSize=true});
-  var msg=new Label{Text="Обновления через GitHub без входа в аккаунт.",Font=normal,Left=30,Top=210,ForeColor=ink,Width=626,Height=70};
+  var msg=new Label{Text="",Font=normal,Left=30,Top=210,ForeColor=ink,Width=626,Height=70};
   var check=Btn("Проверить обновление",240,delegate{});
   check.Location=new Point(30,147);check.BackColor=aqua;
   card.Controls.AddRange(new Control[]{check,msg});

@@ -20,6 +20,9 @@ partial class Desk {
   public static Server Current(){
    return new Server{Domain=domain,Address=controller,Login=user,Password=secret,Dns=workstationDns,Silent=silent};
   }
+  public Server Renamed(string name){
+   var copy=(Server)MemberwiseClone();copy.Title=name.Trim();return copy;
+  }
   public void Write(BinaryWriter w){
    w.Write(Domain);w.Write(Address);w.Write(Login);w.Write(Password);w.Write(Dns??"");w.Write(Silent);
   }
@@ -132,7 +135,7 @@ partial class Desk {
   var menu=new ContextMenuStrip{Font=Font};
   for(int i=0;i<servers.Count;i++){
    int index=i;
-   var item=new ToolStripMenuItem(servers[i].Label){Checked=i==active};
+   var item=new ToolStripMenuItem(servers[i].Name.Replace("&","&&")){Checked=i==active};
    item.Click+=async delegate{
     if(active==index)return;
     try{Commit(servers,index);await ChangedServer();}

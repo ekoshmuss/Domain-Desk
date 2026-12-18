@@ -16,6 +16,7 @@ partial class Desk {
  class MachineInfo {
   public string Address="—",Network="Неизвестно",Session="Неизвестно",Detail="";
   public string SessionTarget="",Logins="";
+  public bool NeedsSession;
   public DateTime Time=DateTime.UtcNow;
   public void SetSession(SessionInfo sessions){
    Session=sessions.Summary;Logins=String.Join(" ",sessions.Active.Values);
@@ -93,7 +94,24 @@ partial class Desk {
   item.SubItems[3].ForeColor=info.Network=="В сети"?Color.SeaGreen:info.Network=="Не в сети"?Color.Firebrick:Color.DarkGoldenrod;
   item.SubItems[4].Tag=info.Logins.Length>0;
  }
+ Table homeTable;
+ bool homeDirty;
+ bool MatchNetwork(string host,string filter){
+  MachineInfo info;
+  return stateCache.TryGetValue(host,out info)&&info.Network==filter;
+ }
+ string AddressKey(string host){
+  MachineInfo info;IPAddress address;
+  if(!stateCache.TryGetValue(host,out info)||!IPAddress.TryParse(info.Address,out address))return null;
+  return (address.AddressFamily==AddressFamily.InterNetwork?"4":"6")+BitConverter.ToString(address.GetAddressBytes());
+ }
+ IEnumerable<string[]> OrderByIP(IEnumerable<string[]> rows,int order){
+  var keyed=rows.Select(row=>new {Row=row,Address=AddressKey(row[1])}).OrderBy(x=>x.Address==null);
+  return (order>0?keyed.ThenBy(x=>x.Address,StringComparer.Ordinal):keyed.ThenByDescending(x=>x.Address,StringComparer.Ordinal)).Select(x=>x.Row);
+ }
  void ApplyState(string host,MachineInfo info){
+  MachineInfo before;
+  if(homeTable!=null&&homeTable.NeedsStates&&(!stateCache.TryGetValue(host,out before)||before.Address!=info.Address||before.Network!=info.Network))homeDirty=true;
   stateCache[host]=info;
   foreach(var list in machineLists){
    if(!list.Visible)continue;
@@ -105,14 +123,18 @@ partial class Desk {
  }
  readonly HashSet<string> pending=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
  static readonly System.Threading.SemaphoreSlim wtsSlots=new System.Threading.SemaphoreSlim(3);
- async Task UpdateState(string host,int stamp){
+ async Task UpdateState(string host,int stamp,bool background){
   string dns=workstationDns;DateTime when;
   DateTime? sleep=sleepEvents.TryGetValue(host,out when)?(DateTime?)when:null;
   try{
-   var result=await Task.Run(()=>NetworkState(host,dns,sleep));
+   MachineInfo result;
+   if(!background&&stateCache.TryGetValue(host,out result)&&result.NeedsSession&&(DateTime.UtcNow-result.Time).TotalSeconds<60)
+    result.NeedsSession=false;
+   else result=await Task.Run(()=>NetworkState(host,dns,sleep));
    if(IsDisposed||stamp!=generation||!tabs.Enabled)return;
+   result.NeedsSession=background&&result.Network=="В сети";
    ApplyState(host,result);
-   if(result.Network!="В сети")return;
+   if(background||result.Network!="В сети")return;
    if(active<0||active>=servers.Count)return;
    var profile=servers[active];
    string target=result.SessionTarget;
@@ -142,7 +164,22 @@ partial class Desk {
   timer.Tick+=delegate{
    if(!tabs.Enabled||IsDisposed)return;
    var list=machineLists.FirstOrDefault(x=>x.Visible);
-   if(list==null||list.Items.Count==0)return;
+   if(list==null)return;
+   if(list==homeTable&&list.NeedsStates){
+    if(homeDirty){
+     var selected=list.Pick==null?null:list.Pick.Tag;
+     renders[0]();
+     if(selected!=null)list.Selected=list.Items.FindIndex(i=>ReferenceEquals(i.Tag,selected));
+    }
+    // Filtered rows can remain hidden until their status is known.
+    foreach(var device in machines){
+     if(backgroundPending>=4)break;
+     var host=device[1];MachineInfo info;
+     if(stateCache.TryGetValue(host,out info)&&(DateTime.UtcNow-info.Time).TotalSeconds<60)continue;
+     if(!pending.Add(host))continue;
+     RunStatus(host,generation,true);
+    }
+   }
    int first=list.Start;
    for(int i=first;i<list.End;i++){
     var item=list.Items[i];
@@ -150,15 +187,20 @@ partial class Desk {
     string host=row[1];MachineInfo cached;
     if(stateCache.TryGetValue(host,out cached)){
      if(item.SubItems[2].Text!=cached.Address||item.SubItems[4].Text!=cached.Session){PaintRow(item,row);list.Invalidate();}
-     if((DateTime.UtcNow-cached.Time).TotalSeconds<60)continue;
+     if(!cached.NeedsSession&&(DateTime.UtcNow-cached.Time).TotalSeconds<60)continue;
     }
-    if(pending.Count>=3||!pending.Add(host))continue;
+    if(pending.Count-backgroundPending>=3||!pending.Add(host))continue;
     RunStatus(host,generation);
    }
   };
   timer.Start();Disposed+=delegate{timer.Dispose();};
  }
- async void RunStatus(string host,int stamp){await UpdateState(host,stamp);}
+ int backgroundPending;
+ async void RunStatus(string host,int stamp,bool background=false){
+  if(background)backgroundPending++;
+  try{await UpdateState(host,stamp,background);}
+  finally{if(background)backgroundPending--;}
+ }
 }
 
 

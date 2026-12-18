@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -71,6 +71,19 @@ partial class Desk {
   try{Commit(next,selected);await ChangedServer();}
   catch(Exception ex){Failure("Ошибка удаления профиля",ex.Message);}
  }
+ void RenameServer(int index,string name){
+  Require(Grant.Settings);
+  if(index<0||index>=servers.Count||String.IsNullOrWhiteSpace(name)||name.Trim().Length>48)throw new ArgumentException("Проверьте название сервера.");
+  if(servers.Where((s,i)=>i!=index).Any(s=>String.Equals(s.Name,name.Trim(),StringComparison.OrdinalIgnoreCase)))throw new ArgumentException("Выберите уникальное название сервера.");
+  var next=new List<Server>(servers);
+  next[index]=next[index].Renamed(name);
+  string oldEndpoint=endpoint;
+  Commit(next,active);
+  endpoint=oldEndpoint;
+  UpdateHeader();ShowServerList();
+  status.Text="Название сохранено • "+next[index].Name;
+
+ }
  void OpenEditor(int position){
   Require(Grant.Settings);
   if(!EditSettings||position<0||position>servers.Count||position>=Limit)return;
@@ -103,7 +116,11 @@ partial class Desk {
   alias.MaxLength=48;
   var mode=new CheckBox{Left=24,Top=373,BackColor=Color.White,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
   var save=Btn("Проверить и сохранить",232,delegate{});save.Location=new Point(24,418);save.BackColor=aqua;
-  var message=new Label{Left=24,Top=465,Width=480,Height=68,Font=normal,BackColor=Color.White,ForeColor=blue,Text=fresh?"Введите данные подключения.":"Для сохранения введите доменный пароль повторно."};
+  var message=new Label{Left=24,Top=465,Width=480,Height=68,Font=normal,BackColor=Color.White,ForeColor=blue,Text=fresh?"Введите данные подключения.":"Для смены названия пароль не нужен. Для изменения подключения введите доменный пароль."};
+  Func<bool> renameOnly=()=>!fresh&&p.TextLength==0&&d.Text.Trim()==(item.Domain??"")&&dc.Text.Trim()==(item.Address??"")&&u.Text.Trim()==(item.Login??"")&&ns.Text.Trim()==(item.Dns??"")&&mode.Checked==item.Silent;
+  Action refreshCaption=delegate{save.Text=renameOnly()?"Сохранить название":"Проверить и сохранить";};
+  foreach(var input in inputs)input.TextChanged+=delegate{refreshCaption();};
+  mode.CheckedChanged+=delegate{refreshCaption();};refreshCaption();
   var test=Btn("Проверить сеть",177,async delegate{
    Require(Grant.Settings);
    string name=d.Text.Trim().TrimEnd('.'),address=dc.Text.Trim().TrimEnd('.');
@@ -129,6 +146,10 @@ partial class Desk {
    Require(Grant.Settings);
    if(String.IsNullOrWhiteSpace(alias.Text)){message.Text="Введите название сервера.";alias.Focus();return;}
    if(servers.Where((s,i)=>i!=editIndex).Any(s=>String.Equals(s.Name,alias.Text.Trim(),StringComparison.OrdinalIgnoreCase))){message.Text="Выберите уникальное название сервера.";return;}
+   if(renameOnly()){
+    try{string renamed=alias.Text.Trim();RenameServer(editIndex,renamed);Record("Название сервера",renamed);}catch(Exception ex){if(!message.IsDisposed)message.Text=ex.Message;else Failure("Ошибка настроек",ex.Message);}
+    return;
+   }
    string newD=d.Text.Trim().TrimEnd('.'),newC=dc.Text.Trim().TrimEnd('.'),newU=u.Text.Trim();
    if(!Host(newD)||(newC!=""&&!Host(newC))||!System.Text.RegularExpressions.Regex.IsMatch(newU,@"^(?:[^\s\\@]+\\[^\s\\@]+|[^\s\\@]+@[^\s\\@]+)$")||p.TextLength==0){
     message.Text="Проверьте имя сервера, полное имя учётной записи и пароль.";return;
@@ -161,4 +182,3 @@ partial class Desk {
   };
 }
 }
-

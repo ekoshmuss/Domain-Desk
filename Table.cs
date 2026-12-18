@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Drawing;
@@ -15,6 +15,35 @@ partial class Desk{
   public Action<int,int> ActionClick;
 
   public Action<int,Point> Open;
+  public Action HeaderChanged;
+  public int IpOrder;
+  public string NetworkFilter="";
+  public bool NeedsStates{get{return IpOrder!=0||NetworkFilter!="";}}
+  public bool Collecting;
+  int HeaderAt(int x){
+   if(HeaderChanged==null)return -1;
+   int left=41,room=ActionLeft-left;
+   for(int j=0;j<Weights.Length;j++){
+    int right=left+room*Weights[j]/100;
+    if(x>=left&&x<right)return j==2||j==3?j:-1;
+    left=right;
+   }
+   return -1;
+  }
+  public void CycleIP(){
+   IpOrder=IpOrder==0?1:IpOrder==1?-1:0;HeaderChanged();
+  }
+  public void SetNetwork(string filter){NetworkFilter=filter;HeaderChanged();}
+  void NetworkMenu(int x){
+   var menu=new ContextMenuStrip{Font=normal,ForeColor=ink};
+   foreach(var name in new[]{"Все","В сети","Нет ответа","Не в сети","Нет DNS","Неизвестно"}){
+    string filter=name=="Все"?"":name;
+    var option=new ToolStripMenuItem(name){Checked=filter==NetworkFilter};
+    option.Click+=delegate{SetNetwork(filter);};menu.Items.Add(option);
+   }
+   menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
+   menu.Show(this,new Point(x,Header));
+  }
   public bool Devices,Accounts;
   public Func<string,bool> Starred;
   int hover=-1;
@@ -41,12 +70,20 @@ partial class Desk{
    if(hover!=r){hover=r;Invalidate();}
    int col=IconAt(e.X);
    bool button=r>=0&&col>=0&&col<Icons.Length;
-   Cursor=button||e.Y>Height-Footer?Cursors.Hand:Cursors.Default;
+   Cursor=button||(e.Y<Header&&HeaderAt(e.X)>=0)||e.Y>Height-Footer?Cursors.Hand:Cursors.Default;
   }
   protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){
    if(e.Button!=MouseButtons.Left)return;
    Focus();
+   if(e.Y<Header){
+    if(e.Clicks==1){
+     int header=HeaderAt(e.X);
+     if(header==2)CycleIP();
+     if(header==3)NetworkMenu(e.X);
+    }
+    return;
+   }
    if(e.Y>=Height-Footer-4){
     if(e.X>=14&&e.X<14+Math.Min(7,Pages+2)*32){
      int key=(e.X-14)/32;
@@ -82,7 +119,16 @@ partial class Desk{
    if(Devices)Txt(g,"\uE7F4",smallIcon,Color.White,12,0,23,Header,true);
    for(int j=0;j<Titles.Length;j++){
     int col=room*Weights[j]/100;
-    Txt(g,Titles[j].ToUpperInvariant(),strong,Color.White,x,0,col-3,Header);
+    string label=Titles[j].ToUpperInvariant();
+    if(HeaderChanged!=null&&j==2)label=(col<95?"IP":label)+(IpOrder==1?" ↑":IpOrder==-1?" ↓":" ↕");
+    if(HeaderChanged!=null&&j==3){
+     if(NetworkFilter!=""){
+      Box(g,lav,x-4,9,col-3,28,10);
+      label=NetworkFilter;
+     }
+     Txt(g,label,col<102?mini:strong,Color.White,x,0,col-22,Header);
+     Txt(g,"▾",strong,Color.White,x+col-22,0,16,Header,true);
+    }else Txt(g,label,strong,Color.White,x,0,col-3,Header);
     x+=col;
    }
    for(int r=Start;r<End;r++){
@@ -111,7 +157,7 @@ partial class Desk{
      Txt(g,icon,smallIcon,Color.White,cx,cy,24,24,true);
     }
    }
-   if(Items.Count==0)Txt(g,"Нет записей",normal,ink,0,Header,w,h-Header-Footer,true);
+   if(Items.Count==0)Txt(g,Collecting?"Проверяем состояние компьютеров…":"Нет записей",normal,ink,0,Header,w,h-Header-Footer,true);
    Box(g,pale,0,h-Footer,w,Footer,18);Box(g,pale,0,h-Footer,w,22,0);
    int last=Math.Min(6,Pages+1);
    for(int j=0;j<=last;j++){
@@ -179,7 +225,3 @@ partial class Desk{
   }
  }
 }
-
-
-
-

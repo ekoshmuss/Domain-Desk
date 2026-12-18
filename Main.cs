@@ -67,6 +67,7 @@ partial class Desk {
   var find=bar.Search;
   var columns=index==1?new[]{"Имя","Логин","Отдел","Почта"}:index==2?new[]{"Дата и время","Windows / логин","Событие","Подробности"}:new[]{"Имя","DNS-имя","IP-адрес","Сеть","Сеанс","Тип"};
   var list=new Table(columns,devices?new[]{16,22,14,12,20,16}:index==2?new[]{20,20,23,37}:new[]{29,21,21,29}){Devices=devices};
+  if(index==0)homeTable=list;
   Action render=delegate{
    IEnumerable<string[]> rows=machines;
    if(index==1)rows=people;
@@ -76,6 +77,12 @@ partial class Desk {
    }
    if(index==3)rows=machines.Where(r=>fav.Contains(r[1]));
    if(devices&&bar.Mode>0)rows=rows.Where(r=>(r[5]=="Компьютер")==(bar.Mode==1));
+   if(index==0){
+    list.Collecting=list.NeedsStates&&machines.Any(r=>!stateCache.ContainsKey(r[1]));
+    if(list.NetworkFilter!="")rows=rows.Where(r=>MatchNetwork(r[1],list.NetworkFilter));
+    if(list.IpOrder!=0)rows=OrderByIP(rows,list.IpOrder);
+    homeDirty=false;
+   }
    list.BeginUpdate();list.Items.Clear();
    foreach(var row in rows)if(row.Any(x=>x.IndexOf(find.Text,StringComparison.CurrentCultureIgnoreCase)>=0)||(devices&&MatchesStatus(row[1],find.Text))){
     var item=new ListViewItem(row){Tag=row};if(devices)PaintRow(item,row);list.Items.Add(item);
@@ -83,6 +90,7 @@ partial class Desk {
    list.EndUpdate();
   };
   renders[index]=render;bar.Changed=delegate{list.Start=0;render();};find.TextChanged+=delegate{bar.Changed();};
+  if(index==0)list.HeaderChanged=bar.Changed;
   Action<int> toggle=r=>{
    string host=list.Items[r].SubItems[1].Text;bool added=fav.Add(host);if(!added)fav.Remove(host);
    File.WriteAllLines(stars,fav);status.Text=host+(added?" добавлен в избранное":" удалён из избранного");if(index==3)render();else list.Invalidate();
