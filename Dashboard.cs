@@ -50,19 +50,21 @@ partial class Desk {
   if(IsDisposed||stats!=Today())return;
   stats.Stopped=names;UpdateSummary();
  }
- enum Metric{PC,Controller,Online,Offline}
+ enum Metric{PC,Controller,Online,NoReply,Offline,NoDns,Unknown}
+ static readonly string[] networkNames={"В сети","Нет ответа","Не в сети","Нет DNS","Неизвестно"};
  FilterBar managementFilters;
  Sheet managementPage;
  void OpenMetric(Metric metric){
   if(!tabs.Enabled||!catalogReady||homeTable==null||!ShowTab(Grant.Home))return;
   managementFilters.Mode=metric==Metric.PC?1:metric==Metric.Controller?2:0;
-  homeTable.NetworkFilter=metric==Metric.Online?"В сети":metric==Metric.Offline?"Не в сети":"";
+  homeTable.NetworkFilter=(int)metric<2?"":networkNames[(int)metric-2];
   homeTable.IpOrder=0;homeTable.Start=0;
   managementFilters.Search.Clear();managementFilters.Invalidate();
   tabs.SelectedTab=managementPage;homeTable.Focus();
  }
  class MetricButton:Button{
   public bool Primary,Hot;
+  public Color Accent;
   public string Extra="";
   public MetricButton(){
    DoubleBuffered=true;BackColor=Color.White;FlatStyle=FlatStyle.Flat;
@@ -73,6 +75,15 @@ partial class Desk {
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(Color.White);
    bool highlight=Enabled&&(Hot||Focused);
+   if(!Accent.IsEmpty){
+    g.Clear(paper);
+    Box(g,highlight?pale:Color.White,0,0,Width,Height,14);
+    Box(g,Accent,12,15,10,10,5);
+    Txt(g,Extra,Width<155?mini:strong,ink,29,5,Width-32,30);
+    Txt(g,Text,big,ink,13,33,Width-35,34);
+    if(Enabled)Txt(g,"\uE76C",smallIcon,blue,Width-27,33,20,34,true);
+    return;
+   }
    if(highlight)Box(g,paper,0,0,Width,Height,9);
    var color=highlight?blue:ink;
    int w=Width-(Enabled?27:12);
@@ -84,29 +95,31 @@ partial class Desk {
   }
  }
  class SummaryStrip:Control{
-  public readonly MetricButton[] Links=new MetricButton[4];
+  public readonly MetricButton[] Links=new MetricButton[7];
   int Gap{get{return Dip(Width)<900?8:14;}}
-  int CardWidth{get{return (Dip(Width)-3*Gap-5)/4;}}
+  int CardWidth{get{return (Dip(Width)-2*Gap-5)/3;}}
   public void Attach(Action<Metric> open){
    for(int i=0;i<Links.Length;i++){
     var metric=(Metric)i;
-    var b=Links[i]=new MetricButton{Primary=i==0||i==2,TabIndex=i};
+    var b=Links[i]=new MetricButton{Primary=i==0,TabIndex=i};
+    if(i>=2)b.Accent=new[]{aqua,Color.FromArgb(230,135,44),coral,blue,Color.FromArgb(118,116,145)}[i-2];
     b.Click+=delegate{open(metric);};Controls.Add(b);
    }
    Arrange();
   }
   void Arrange(){
-   if(Links[3]==null)return;
-   int w=CardWidth,x=w+Gap+7,y=x+w+Gap;
+   if(Links[6]==null)return;
+   int w=CardWidth,x=w+Gap+7;
    Links[0].SetBounds(Px(x),Px(51),Px(w-14),Px(63));Links[1].SetBounds(Px(x),Px(123),Px(w-14),Px(38));
-   Links[2].SetBounds(Px(y),Px(49),Px(w-14),Px(37));Links[3].SetBounds(Px(y),Px(86),Px(w-14),Px(31));
+   int cell=(Dip(Width)-4*Gap-5)/5;
+   for(int i=2;i<7;i++)Links[i].SetBounds(Px((i-2)*(cell+Gap)),Px(182),Px(cell),Px(74));
   }
   protected override void OnResize(EventArgs e){base.OnResize(e);Arrange();}
   public void RefreshLinks(bool allowed){
-   string[] values={Cards[1].Value,Cards[1].Note,Cards[2].Value,Cards[2].Line};
+   string[] values={Cards[1].Value,Cards[1].Note};
    for(int i=0;i<Links.Length;i++){
-    var b=Links[i];b.Extra=i==0?Cards[1].Line:"";
-    b.Text=values[i];b.AccessibleName=(i==0?"Персональные ПК   ":"")+values[i];
+    var b=Links[i];b.Extra=i==0?Cards[1].Line:i==1?"":networkNames[i-2];
+    b.Text=i<2?values[i]:Counts[i-2];b.AccessibleName=(i==1?"":b.Extra+"   ")+b.Text;
     b.Enabled=allowed;b.Cursor=allowed?Cursors.Hand:Cursors.Default;
    }
   }
@@ -115,7 +128,8 @@ partial class Desk {
    public Color Color;
   }
   public Tile[] Cards=new Tile[0];
-  public SummaryStrip(){Height=Px(190);Dock=DockStyle.Top;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;}
+  public string[] Counts;
+  public SummaryStrip(){Height=Px(270);Dock=DockStyle.Top;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;}
   protected override void OnPaint(PaintEventArgs e){
    if(Dip(this.Width)<450)return;
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);
@@ -128,8 +142,8 @@ partial class Desk {
     Box(g,t.Color,x+13,14,31,31,10);
     Txt(g,t.Icon,smallIcon,Color.White,x+13,14,31,31,true);
     Txt(g,t.Title,w<211?mini:strong,ink,x+51,12,w-56,35);
-    if(i!=1&&i!=2)Txt(g,t.Value,big,ink,x+14,53,w-25,36);
-    if(i!=1&&i!=2)Txt(g,t.Line,normal,ink,x+14,89,w-22,25);
+    if(i!=1)Txt(g,t.Value,big,ink,x+14,53,w-25,36);
+    if(i!=1)Txt(g,t.Line,normal,ink,x+14,89,w-22,25);
     Box(g,pale,x+14,119,w-28,1,0);
     if(i!=1)Txt(g,t.Note,mini,blue,x+14,126,w-22,32);
    }
@@ -138,24 +152,23 @@ partial class Desk {
  void UpdateSummary(){
   if(overview==null||overview.IsDisposed||tabs.SelectedTab!=monitoring)return;
   int up=tiles.Values.Count(t=>t.Data.Available==true),down=tiles.Values.Count(t=>t.Data.Available==false);
-  int pcs=0,dc=0,on=0,off=0,unknown=0,checkedRows=0,stops=0;
+  int pcs=0,dc=0,stops=0;
+  var counts=new int[networkNames.Length];
   var stats=Today();
   if(catalogReady)foreach(var row in machines){
    if(row[5]=="Компьютер"){
     pcs++;if(stats!=null&&stats.Stopped.Contains(row[1]))stops++;
    }else dc++;
-   MachineInfo m;if(!stateCache.TryGetValue(row[1],out m))continue;
-   checkedRows++;
-   if(m.Network=="В сети")on++;else if(m.Network=="Не в сети")off++;else unknown++;
+   counts[NetworkIndex(row[1])]++;
   }
   string missing=active<0?"Выберите сервер":"Нет данных AD";
   bool events=stops>0;
   overview.Cards=new[]{
    new SummaryStrip.Tile{Title="Серверы",Value=up+" из "+tiles.Count,Line="Доступны",Note=tiles.Count==0?"Нет серверов":up+down<tiles.Count?"Проверка…":"Недоступны   "+down,Icon="\uE968",Color=down>0?coral:blue},
    new SummaryStrip.Tile{Title="Устройства AD",Value=catalogReady?pcs.ToString():"—",Line="Персональные ПК",Note=catalogReady?"Контроллеры   "+dc:missing,Icon="\uE7F4",Color=lav},
-   new SummaryStrip.Tile{Title="Сеть",Value=catalogReady?on+" в сети":"—",Line=catalogReady?"Не в сети   "+off:missing,Note=!catalogReady?"Без проверки":checkedRows<machines.Count?"Проверено   "+checkedRows+" / "+machines.Count:"Без ответа / DNS   "+unknown,Icon="\uE701",Color=aqua},
    new SummaryStrip.Tile{Title="Сегодня",Value=events?stops.ToString():stats==null?"—":stats.Average,Line=events?"Завершали работу":"Средняя доступность",Note=events?"С учётом перезапусков":"За время наблюдения",Icon="\uE9D9",Color=events?coral:mint}
   };
+  overview.Counts=counts.Select(n=>catalogReady?n.ToString():"—").ToArray();
   overview.RefreshLinks(catalogReady&&homeTable!=null&&ShowTab(Grant.Home));
   overview.Invalidate();
  }

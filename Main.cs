@@ -84,12 +84,13 @@ partial class Desk {
     homeDirty=false;
    }
    list.BeginUpdate();list.Items.Clear();
-   foreach(var row in rows)if(row.Any(x=>x.IndexOf(find.Text,StringComparison.CurrentCultureIgnoreCase)>=0)||(devices&&MatchesStatus(row[1],find.Text))){
-    var item=new ListViewItem(row){Tag=row};if(devices)PaintRow(item,row);list.Items.Add(item);
+   foreach(var row in rows)if((index==1?row.Take(4):row).Any(x=>x.IndexOf(find.Text,StringComparison.CurrentCultureIgnoreCase)>=0)||(devices&&MatchesStatus(row[1],find.Text))){
+    var item=new ListViewItem(index==1?row.Take(4).ToArray():row){Tag=row};if(devices)PaintRow(item,row);list.Items.Add(item);
    }
    list.EndUpdate();
   };
   renders[index]=render;bar.Changed=delegate{list.Start=0;render();};find.TextChanged+=delegate{bar.Changed();};
+  if(index==1&&Can(Grant.Admin))list.Open=async (r,p)=>await EditDirectoryUser((string[])list.Items[r].Tag);
   if(index==0)list.HeaderChanged=bar.Changed;
   Action<int> toggle=r=>{
    string host=list.Items[r].SubItems[1].Text;bool added=fav.Add(host);if(!added)fav.Remove(host);

@@ -110,17 +110,30 @@ partial class Desk {
     if(line.SubItems.Count!=6||line.SubItems[0].Text!="WORK-01"||line.SubItems[1].Text!=row[1]||line.SubItems[2].Text!="192.0.2.15"||line.SubItems[4].Text!="Вход не выполнен"||line.SubItems[5].Text!="Компьютер")throw new Exception("Computer columns");
     if(f.tabs.SelectedTab!=f.monitoring||f.tabs.TabPages[1].Text!="Избранное"||f.tabs.TabPages[2].Text!="Управление")throw new Exception("Menu order");
     if(f.rail.Cursor!=System.Windows.Forms.Cursors.Default)throw new Exception("Menu pointer");
+    var person=new[]{"Анна","demo","","",Guid.NewGuid().ToString("N"),"512","demo@example.test","",""};
+    if(DirectoryFlags(person,"support@example.test")!=512||ValidateDirectoryInput(true,"x","y")==""||ValidateDirectoryInput(false,"Анна","bad/name")==""||ValidateDirectoryInput(false,"Анна","demo")!="")throw new Exception("Directory validation");
+    try{DirectoryFlags(person,@"EXAMPLE\demo");throw new Exception("Service account");}catch(InvalidOperationException){}
+    person[7]="1";
+    try{DirectoryFlags(person,"support@example.test");throw new Exception("Protected account");}catch(InvalidOperationException){}
+    foreach(bool disabled in new[]{true,false})using(var adMenu=new ActionWindow("demo",false,disabled)){
+     if(adMenu.Items.Length!=3||!adMenu.Items[2].Text.StartsWith(disabled?"Включить":"Отключить"))throw new Exception("AD actions");
+    }
+    Console.WriteLine("AD menu, input validation and protected users OK (offline)");
     f.catalogReady=true;
     var ctrl=MachineRow("dc","dc.example.test","516");
     f.machines.Add(ctrl);
     f.stateCache[ctrl[1]]=new MachineInfo{Network="Нет ответа"};
     var day=f.Today();day.Sample("В сети");day.Sample("Нет ответа");day.Sample("Нет DNS");
     f.UpdateSummary();var cards=f.overview.Cards;
-    if(cards.Length!=4||cards[1].Value!="1"||!cards[1].Note.EndsWith("1")||cards[2].Value!="1 в сети"||cards[2].Line!="Не в сети   0"||cards[3].Value!="50%")throw new Exception("Summary statistics");
+    if(cards.Length!=3||cards[1].Value!="1"||!cards[1].Note.EndsWith("1")||String.Join(",",f.overview.Counts)!="1,1,0,0,0"||cards[2].Value!="50%")throw new Exception("Summary statistics");
     day.Stopped.Add(row[1]);day.Stopped.Add(row[1]);day.Stopped.Add(ctrl[1]);day.Stopped.Add("unrelated");
-    f.UpdateSummary();if(f.overview.Cards[3].Value!="1")throw new Exception("Distinct PCs");
+    f.UpdateSummary();if(f.overview.Cards[2].Value!="1")throw new Exception("Distinct PCs");
     day.Day=DateTime.Today.AddDays(-1);if(f.Today().Samples!=0)throw new Exception("Midnight");
     var pc2=MachineRow("Offline","offline.example.test","515");
+    var noDns=MachineRow("DNS","dns.example.test","515");
+    var unknownPc=MachineRow("Pending","pending.example.test","515");
+    f.machines.Add(noDns);f.stateCache[noDns[1]]=new MachineInfo{Network="Нет DNS"};
+    f.machines.Add(unknownPc);
     f.machines.Add(pc2);f.stateCache[pc2[1]]=new MachineInfo{Network="Не в сети"};
     f.StartPosition=System.Windows.Forms.FormStartPosition.Manual;f.Location=new System.Drawing.Point(-6000,-6000);
     f.ShowInTaskbar=false;f.Opacity=0;f.Show();System.Windows.Forms.Application.DoEvents();
@@ -131,13 +144,14 @@ partial class Desk {
      f.overview.Links[(int)metric].PerformClick();
      var result=f.homeTable;
      if(f.tabs.SelectedTab!=f.managementPage||result.Start!=0||result.IpOrder!=0||f.managementFilters.Search.Text!="")throw new Exception("Navigation "+metric);
-     if(result.Items.Count!=(metric==Metric.PC?2:1))throw new Exception("Dashboard count "+metric);
-     if(result.Items[0].Tag!=(metric==Metric.Controller?ctrl:metric==Metric.Offline?pc2:row))throw new Exception("Dashboard row "+metric);
+     if(result.Items.Count!=(metric==Metric.PC?4:1))throw new Exception("Dashboard count "+metric);
+     if(result.Items[0].Tag!=(new[]{row,ctrl,row,ctrl,pc2,noDns,unknownPc}[(int)metric]))throw new Exception("Dashboard row "+metric);
     }
     f.homeTable.SetNetwork("");f.managementFilters.Mode=0;
+    f.machines.Remove(noDns);f.stateCache.Remove(noDns[1]);f.machines.Remove(unknownPc);
     f.machines.Remove(pc2);f.stateCache.Remove(pc2[1]);
     f.machines.Remove(ctrl);f.stateCache.Remove(ctrl[1]);
-    Console.WriteLine("All four dashboard clicks, clearing previous filters and first page OK");
+    Console.WriteLine("All seven dashboard clicks, clearing previous filters and first page OK");
     f.tabs.SelectedIndex=2;
     var tab=f.homeTable;
     var second=MachineRow("Second","second.example.test","515");

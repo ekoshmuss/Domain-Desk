@@ -23,6 +23,10 @@ partial class Desk{
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
     using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+kind+".png");}
    }
+   foreach(Form modal in new Form[]{new ActionWindow("demo   ·   corp.local",false,false),new DirectoryInput(new[]{"Анна","demo"},false),new DirectoryInput(new[]{"Анна","demo"},true)})using(modal){
+    modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
+    using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+modal.Text+".png");}
+   }
    foreach(bool cmd in new[]{true,false})using(var modal=new ActionWindow("work-02.corp.local",cmd)){
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
     using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+(cmd?"actions":"connect")+".png");}
@@ -31,7 +35,7 @@ partial class Desk{
     string name=(i==0?"DC":i%3==0?"OFFICE":"WORK")+"-"+(i+1).ToString("00");
     string dns=name.ToLower()+".corp.local";
     f.machines.Add(MachineRow(name,dns,i==0?"516":"515"));
-    f.stateCache[dns]=new MachineInfo{Address="192.0.2."+(i+4),Network=i%6==3?"Не в сети":"В сети",Session=new[]{"","Вход не выполнен","","Неизвестно","Сеанс отключён",""}[i%6]};
+    f.stateCache[dns]=new MachineInfo{Address="192.0.2."+(i+4),Network=i%6<2?"В сети":networkNames[i%6-1],Session=new[]{"","Вход не выполнен","","Неизвестно","Сеанс отключён",""}[i%6]};
    }
    foreach(var pair in f.stateCache)if(pair.Value.Session==""){var sample=new SessionInfo();sample.Add(8,"Console",0,"user"+pair.Key.Split('.')[0].Split('-')[1]);pair.Value.SetSession(sample);}
    f.status.Text="Компьютеров    48      Пользователей    125      •      Просмотр с согласием";

@@ -65,18 +65,24 @@ partial class Desk {
   public Button[] Items;
   string host;
   bool commands;
-  public ActionWindow(string name,bool cmd){
+  bool directory;
+  public ActionWindow(string name,bool cmd,bool? disabled=null){
+   directory=disabled.HasValue;
    host=name;commands=cmd;Font=normal;BackColor=paper;DoubleBuffered=true;KeyPreview=true;
    FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;
-   ClientSize=new Size(536,cmd?298:202);Text=cmd?"Команды":"Подключение";
-   string[] names=cmd?operations:new[]{"Просмотр","Управление RDP"};
+   ClientSize=new Size(536,directory?250:cmd?298:202);Text=directory?"Пользователь AD":cmd?"Команды":"Подключение";
+   string[] names=directory?new[]{"Переименовать","Изменить пароль",disabled.Value?"Включить пользователя":"Отключить пользователя"}:cmd?operations:new[]{"Просмотр","Управление RDP"};
    Items=new Button[names.Length];
    for(int j=0;j<names.Length;j++){
     int k=j;
     var b=Btn(names[j],237,delegate{Choice=k;Close();});
     b.SetBounds(24+(j%2)*251,122+j/2*60,237,47);
     b.BackColor=cmd?new[]{coral,lav,blue,aqua}[j]:j==0?aqua:blue;
-    b.Enabled=cmd?Can(Grant.Execute):j==0?ViewAvailable:Can(Grant.Control);
+    if(directory){
+     b.BackColor=j==0?blue:j==1?aqua:disabled.Value?Color.SeaGreen:Color.FromArgb(193,57,68);
+     if(j==2)b.Width=488;
+    }
+    b.Enabled=directory?Can(Grant.Admin):cmd?Can(Grant.Execute):j==0?ViewAvailable:Can(Grant.Control);
     Items[j]=b;Controls.Add(b);
    }
    if(cmd&&Can(Grant.Execute)){
@@ -94,8 +100,8 @@ partial class Desk {
   protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);var g=Canvas(e.Graphics);int Width=Dip(this.Width);Box(g,blue,0,0,Width,56,0);
-   Txt(g,"\uE7F4",symbol,Color.White,20,0,32,56,true);
-   Txt(g,commands?"КОМАНДЫ":"ПОДКЛЮЧЕНИЕ",strong,Color.White,61,0,405,56);
+   Txt(g,directory?"\uE77B":"\uE7F4",symbol,Color.White,20,0,32,56,true);
+   Txt(g,directory?"ПОЛЬЗОВАТЕЛИ AD":commands?"КОМАНДЫ":"ПОДКЛЮЧЕНИЕ",strong,Color.White,61,0,405,56);
    Txt(g,host,big,ink,22,60,Width-44,53,true);
    if(commands&&Can(Grant.Execute)){
     string mac=KnownMac(host);

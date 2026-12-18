@@ -88,7 +88,7 @@ partial class Desk {
  }
  void PaintRow(ListViewItem item,string[] row){
   MachineInfo info;
-  if(!stateCache.TryGetValue(row[1],out info))return;
+  if(!stateCache.TryGetValue(row[1],out info)){item.SubItems[3].Text="Неизвестно";return;}
   item.UseItemStyleForSubItems=false;
   item.SubItems[2].Text=info.Address;item.SubItems[3].Text=info.Network;item.SubItems[4].Text=info.Session;
   item.SubItems[3].ForeColor=info.Network=="В сети"?Color.SeaGreen:info.Network=="Не в сети"?Color.Firebrick:Color.DarkGoldenrod;
@@ -96,10 +96,12 @@ partial class Desk {
  }
  Table homeTable;
  bool homeDirty;
- bool MatchNetwork(string host,string filter){
+ int NetworkIndex(string host){
   MachineInfo info;
-  return stateCache.TryGetValue(host,out info)&&info.Network==filter;
+  int index=stateCache.TryGetValue(host,out info)?Array.IndexOf(networkNames,info.Network):-1;
+  return index<0?networkNames.Length-1:index;
  }
+ bool MatchNetwork(string host,string filter){return networkNames[NetworkIndex(host)]==filter;}
  string AddressKey(string host){
   MachineInfo info;IPAddress address;
   if(!stateCache.TryGetValue(host,out info)||!IPAddress.TryParse(info.Address,out address))return null;
