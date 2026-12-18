@@ -18,7 +18,7 @@ partial class Desk {
  Rectangle zoomBounds;
  bool zoomMaximized;
  Desk(bool preview=false,Desk previous=null){
-  Font=normal;Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
+  Font=normal;Text=BuildInfo.Title+" "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Shell();
   poll.Tick+=async delegate{await MonitorServer();};

@@ -1,10 +1,11 @@
-param([switch]$Online)
+param([switch]$Online,[switch]$Client)
+$edition=if($Client){"DomainDeskClient"}else{"DomainDesk"}
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$t=[Reflection.Assembly]::LoadFile((Resolve-Path .\DomainDesk.exe).Path).GetType('Desk')
+$t=[Reflection.Assembly]::LoadFile((Resolve-Path ".\$edition.exe").Path).GetType('Desk')
 $bf=[Reflection.BindingFlags]'NonPublic,Static'
 $version=$t.Assembly.GetName().Version.ToString(3)
-$file=(Resolve-Path .\DomainDesk-Setup.exe).Path
+$file=(Resolve-Path ".\$edition-Setup.exe").Path
 $bytes=[IO.File]::ReadAllBytes($file)
 $sig=[IO.File]::ReadAllBytes("$file.sig")
 $json=[Text.Encoding]::UTF8.GetBytes(('{"tag_name":"v'+$version+'"}'))

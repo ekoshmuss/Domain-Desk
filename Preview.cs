@@ -8,7 +8,7 @@ partial class Desk{
   active=0;servers.Add(Server.Current());servers[0].Title="Центральный офис";
   foreach(string name in new[]{"Северный филиал","Склад","Резервный сервер","Южный филиал"})servers.Add(new Server{Title=name,Domain=domain,Address="dc0"+(servers.Count+1)+".corp.local",Login=user});
   current=new Operator{Name=localName,Rights=Grant.All};accounts.Add(current);
-  foreach(string s in new[]{"Мария","Дмитрий","Ирина","Андрей","Алина","Александр","Антон"})accounts.Add(new Operator{Name=s,Rights=Grant.View|Grant.Consent|(accounts.Count%2==0?Grant.Control:0)});
+  foreach(string s in new[]{"Мария","Дмитрий","Ирина","Андрей","Алина","Александр","Антон"})accounts.Add(new Operator{Name=s,Salt=RandomBytes(16),Rights=Grant.View|Grant.Consent|(accounts.Count%2==0?Grant.Control:0)});
   foreach(AccessMode mode in Enum.GetValues(typeof(AccessMode))){
    using(var dialog=new AccessWindow(mode)){
     if(mode==AccessMode.Code)dialog.Build(mode,"admin","ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234");
@@ -27,6 +27,10 @@ partial class Desk{
     menu.Opacity=0;menu.Show(f,new Point(0,0));menu.Items[1].Select();
     using(var bmp=new Bitmap(menu.Width,menu.Height)){menu.DrawToBitmap(bmp,menu.ClientRectangle);bmp.Save(network?"preview-filter.png":"preview-servers.png");}
     menu.Close();
+   }
+   foreach(Form modal in new Form[]{f.IssueDialog(accounts.GetRange(1,accounts.Count-1).ToArray()),new ActivationWindow(null),new ClientWindow(null,null)})using(modal){
+    modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
+    using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+modal.GetType().Name+"-"+modal.Height+".png");}
    }
    foreach(Form modal in new Form[]{f.OperatorDialog(accounts[1]),f.OperatorDialog(null),Offer("1.6.0"),f.WakeDialog("demo","00-11-22-33-44-55",true),f.NetworkDialog("demo",new System.Collections.Generic.List<Nic>{new Nic{Name="Ethernet",IP="192.0.2.10",Mask="255.255.255.0",Gateway="192.0.2.1",Mac="00-11-22-33-44-55"}})})using(modal){
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();

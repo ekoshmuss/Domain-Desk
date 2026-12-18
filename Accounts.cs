@@ -107,6 +107,7 @@ partial class Desk {
    if(replacement.Admin)throw new UnauthorizedAccessException();
    if(accounts.Any(x=>x!=old&&String.Equals(x.Name,replacement.Name,StringComparison.OrdinalIgnoreCase)))throw new Exception("Этот логин уже используется.");
   }
+  if(old!=null)CheckIssued(old);
   var previous=accounts;accounts=new List<Operator>(previous);
   try{
    if(old==null)accounts.Add(replacement);

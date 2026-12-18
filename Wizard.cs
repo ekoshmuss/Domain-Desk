@@ -8,7 +8,13 @@ using Microsoft.Win32;
 
 partial class Setup {
  const string releaseYear="2026";
+#if CLIENT
+ const string product="Domain Desktop Client";
+ static string desktopLink=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"Domain Desktop Client.lnk");
+#else
+ const string product="Domain Desktop Admin";
  static string desktopLink=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"DomainDesk.lnk");
+#endif
  static void Shortcut(string path,bool create){
   if(!create&&!File.Exists(path))return;
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -18,7 +24,7 @@ partial class Setup {
    return;
   }
   if(!create){File.Delete(path);return;}
-  sc.TargetPath=exe;sc.WorkingDirectory=home;sc.Description="DomainDesk";sc.IconLocation=exe+",0";sc.Save();
+  sc.TargetPath=exe;sc.WorkingDirectory=home;sc.Description=product;sc.IconLocation=exe+",0";sc.Save();
  }
  static void RemoveShortcut(string path){Shortcut(path,false);}
  static void Install(bool start,bool desktop){
@@ -35,7 +41,7 @@ partial class Setup {
   }finally{Cleanup(temp);}
   Shortcut(link,start);Shortcut(desktopLink,desktop);
   using(var reg=Registry.CurrentUser.CreateSubKey(key)){
-   reg.SetValue("DisplayName","DomainDesk");reg.SetValue("DisplayVersion",BuildInfo.Version);reg.SetValue("DisplayIcon",exe);
+   reg.SetValue("DisplayName",product);reg.SetValue("DisplayVersion",BuildInfo.Version);reg.SetValue("DisplayIcon",exe);
    reg.SetValue("UninstallString","\""+remove+"\" /remove");
   }
  }
@@ -65,7 +71,7 @@ partial class Setup {
   }
   public static bool Prompt(bool removeApp,string message){
    using(var form=new Form{Text="DomainDesk",Font=text,BackColor=lavender,ForeColor=ink,FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(498,262),StartPosition=FormStartPosition.CenterScreen}){
-    var head=new Label{Text=removeApp?"Удалить DomainDesk?":"Ошибка установки",Font=bold,ForeColor=Color.White,BackColor=purple,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(23,0,0,0),Dock=DockStyle.Top,Height=55};
+    var head=new Label{Text=removeApp?"Удалить "+product+"?":"Ошибка установки",Font=bold,ForeColor=Color.White,BackColor=purple,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(23,0,0,0),Dock=DockStyle.Top,Height=55};
     var panel=new Panel{Left=23,Top=75,Width=452,Height=100,AutoScroll=true};
     panel.Controls.Add(new Label{Text=message,UseMnemonic=false,AutoSize=true,MaximumSize=new Size(425,0)});
     var cancel=new StepButton{Text=removeApp?"Отмена":"Закрыть",BackColor=Color.White,ForeColor=purple,DialogResult=DialogResult.Cancel};
@@ -81,7 +87,7 @@ partial class Setup {
    }
   }
   public Wizard(){
-   Text="Установка DomainDesk "+BuildInfo.Version;ClientSize=new Size(756,465);
+   Text="Установка "+product+" "+BuildInfo.Version;ClientSize=new Size(756,465);
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
    BackColor=lavender;ForeColor=ink;Font=text;DoubleBuffered=true;StartPosition=FormStartPosition.CenterScreen;
    FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
@@ -92,7 +98,7 @@ partial class Setup {
    agreement.Controls.Add(terms);Controls.Add(agreement);
    navigation.SetBounds(238,378,492,80);Controls.Add(navigation);
    agree.Text="Я принимаю условия пользовательского соглашения";
-   start.Text="В меню «Пуск»";desktop.Text="На рабочем столе";launch.Text="Запустить DomainDesk";
+   start.Text="В меню «Пуск»";desktop.Text="На рабочем столе";launch.Text="Запустить "+product;
    start.Checked=!File.Exists(exe)||File.Exists(link);desktop.Checked=File.Exists(desktopLink);launch.Checked=true;
    foreach(var item in new[]{agree,start,desktop,launch}){
     item.SetBounds(250,item==agree?296:item==desktop?219:171,466,38);item.Font=bold;Controls.Add(item);
@@ -108,7 +114,7 @@ partial class Setup {
      if(!agree.Checked){ShowStep(1);return;}
      Enabled=false;UseWaitCursor=true;
      try{Install(start.Checked,desktop.Checked);}
-     catch(Exception e){hint.ForeColor=Color.Firebrick;hint.Text="Закройте DomainDesk и повторите установку. "+e.Message;return;}
+     catch(Exception e){hint.ForeColor=Color.Firebrick;hint.Text="Закройте "+product+" и повторите установку. "+e.Message;return;}
      finally{Enabled=true;UseWaitCursor=false;}
     }
     ShowStep(step+1);
@@ -124,13 +130,13 @@ partial class Setup {
    agree.Visible=step==1;start.Visible=desktop.Visible=step==2;launch.Visible=step==3;
    back.Visible=step==1||step==2;cancel.Visible=step!=3;next.Enabled=step!=1||agree.Checked;
    next.Text=step==3?"Готово":step==2?"Установить":"Далее  ›";next.BackColor=step==3?green:purple;
-   title.Text=new[]{"Добро пожаловать в DomainDesk","Пользовательское соглашение","Где создать ярлыки?","Установка завершена"}[step];
+   title.Text=new[]{product,"Пользовательское соглашение","Где создать ярлыки?","Установка завершена"}[step];
    agreement.Visible=step==1;body.Visible=step!=1;
    body.Height=step==0?165:65;
    hint.Top=step==1?342:step==0?278:step==3?242:280;hint.Height=373-hint.Top;hint.ForeColor=purple;
    if(step==0){
     body.Text="Версия "+BuildInfo.Version+"    •    Год выпуска "+releaseYear+"\r\n\r\nМастер установит DomainDesk для текущего пользователя Windows. Вы сможете управлять компьютерами домена, проверять их состояние и подключаться по RDP.";
-    hint.Text="Перед установкой закройте DomainDesk. Существующие настройки и учётные записи сохранятся.";
+    hint.Text="Перед установкой закройте "+product+". Существующие настройки и учётные записи сохранятся.";
    }else if(step==1){
     terms.Text="DomainDesk создан для личного использования. Приложение помогает системному администратору следить за состоянием компьютеров сотрудников, поддерживать их стабильную работу и дистанционно устранять неполадки в локальной сети.\r\n\r\nИспользуйте приложение только с разрешения владельца системы и в пределах своих полномочий. Устанавливая DomainDesk, вы берёте на себя ответственность за свои действия и их последствия.";
     agreement.AutoScrollPosition=Point.Empty;UpdateAgreement();
@@ -138,7 +144,7 @@ partial class Setup {
     body.Text="Выберите, откуда будет удобно запускать DomainDesk. Можно отметить оба варианта.";
     hint.Text="Папка установки\r\n"+home;
    }else{
-    body.Text="DomainDesk "+BuildInfo.Version+" установлен. "+(start.Checked&&desktop.Checked?"Ярлыки созданы в меню «Пуск» и на рабочем столе.":start.Checked?"Ярлык создан в меню «Пуск».":desktop.Checked?"Ярлык создан на рабочем столе.":"Файлы находятся в папке установки.");
+    body.Text=product+" "+BuildInfo.Version+" установлен. "+(start.Checked&&desktop.Checked?"Ярлыки созданы в меню «Пуск» и на рабочем столе.":start.Checked?"Ярлык создан в меню «Пуск».":desktop.Checked?"Ярлык создан на рабочем столе.":"Файлы находятся в папке установки.");
     hint.Text="Чтобы получить новую версию, откройте «О приложении» и нажмите «Проверить обновление».";
    }
    ResumeLayout();Invalidate();
@@ -148,6 +154,7 @@ partial class Setup {
    base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
    using(var b=new SolidBrush(purple))g.FillRectangle(b,0,0,211,Height);
    using(var logo=new Font("Segoe UI",16,FontStyle.Bold))g.DrawString("DomainDesk",logo,Brushes.White,25,39);
+   g.DrawString(product.EndsWith("Client")?"CLIENT":"ADMIN",bold,Brushes.White,27,104);
    g.DrawString("v"+BuildInfo.Version+"   /   "+releaseYear,text,Brushes.WhiteSmoke,27,79);
    for(int i=0;i<4;i++){
     int y=154+i*54;

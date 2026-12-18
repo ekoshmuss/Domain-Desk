@@ -46,7 +46,7 @@ partial class Desk{
    Box(g,Color.FromArgb(139,124,210),57,Height/2-90,98,98,49);
    using(var font=new Font("Segoe MDL2 Assets",31))Txt(g,"\uE968",font,Color.White,57,Height/2-90,98,98,true);
    using(var brand=new Font("Segoe UI",14,FontStyle.Bold))Txt(g,"DOMAINDESK",brand,Color.White,0,Height/2+19,Width,34,true);
-   Txt(g,"R D P    /    "+BuildInfo.Version,strong,pale,0,Height/2+54,Width,22,true);
+   Txt(g,(BuildInfo.Client?"CLIENT   /   ":"ADMIN   /   ")+BuildInfo.Version,strong,pale,0,Height/2+54,Width,22,true);
   }
  }
  static void RoundWindow(Control f,int radius=16){
