@@ -23,6 +23,7 @@ partial class Desk {
   if(fullEditor!=null){fullEditor.Dispose();fullEditor=null;}
   editIndex=-1;
   serverList.Visible=true;
+  serverList.AutoScrollPosition=Point.Empty;
   serverList.SuspendLayout();
   while(serverList.Controls.Count>0)serverList.Controls[0].Dispose();
   serverList.Controls.Add(new Label{Text="НАСТРОЙКИ",Font=big,ForeColor=blue,Left=0,Top=26,AutoSize=true});
@@ -33,11 +34,12 @@ partial class Desk {
    add.SetBounds(Dip(serverList.ClientSize.Width)-205,24,198,38);add.Anchor=AnchorStyles.Top|AnchorStyles.Right;
    add.Enabled=servers.Count<Limit;add.BackColor=mint;serverList.Controls.Add(add);
   }
-  if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=112,Font=normal});
+  AddZoomCard();
+  if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=207,Font=normal});
   for(int i=0;i<servers.Count;i++){
    int index=i;
    var row=new ServerLine(servers[i].Name);
-   row.SetBounds(0,89+i*73,Dip(serverList.ClientSize.Width)-5,63);
+   row.SetBounds(0,184+i*73,Dip(serverList.ClientSize.Width)-5,63);
    row.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
    if(EditSettings){
     var pencil=(SoftButton)Btn("",35,delegate{OpenEditor(index);});
@@ -52,6 +54,53 @@ partial class Desk {
   }
   foreach(Control child in serverList.Controls)LayoutScale(child);
   serverList.ResumeLayout();
+ }
+ class ZoomCard:Panel{
+  public ZoomCard(){DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.White;}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);int w=Dip(Width)-4;
+   g.Clear(paper);Shadow(g,0,0,w,78,14);Box(g,Color.White,0,0,w,78,14);
+   Txt(g,"\uE71E",symbol,blue,15,0,36,78,true);
+   Txt(g,"Масштаб интерфейса",strong,ink,62,9,w-400,29);
+   Txt(g,"Текст, значки и окна DomainDesk",mini,ink,62,36,w-400,27);
+  }
+ }
+ static string ZoomCaption(int value){
+  return value==0?"Авто ("+(autoDensity*100).ToString("0.#")+" %)":value+" %";
+ }
+ void AddZoomCard(){
+  var card=new ZoomCard{Left=0,Top=88,Height=84,Width=Math.Max(650,Dip(serverList.ClientSize.Width)-5)};
+  int selected=zoomPercent;
+  var pick=Btn(ZoomCaption(selected)+"  ▾",163,delegate{});
+  pick.AccessibleName="Масштаб интерфейса";pick.BackColor=blue;
+  var apply=Btn("Применить",131,delegate{
+   if(selected==zoomPercent||!tabs.Enabled)return;
+   try{
+    Microsoft.Win32.Registry.SetValue(zoomKey,"InterfacePercent",selected,Microsoft.Win32.RegistryValueKind.DWord);
+   }catch(Exception ex){Failure("Масштаб не сохранён",ex.Message);return;}
+   zoomMaximized=WindowState==FormWindowState.Maximized;
+   zoomBounds=zoomMaximized?RestoreBounds:Bounds;
+   requestedZoom=selected;
+   Close();
+  });
+  apply.BackColor=aqua;apply.Enabled=false;
+  pick.Click+=delegate{
+   var menu=new ContextMenuStrip{Font=normal,ForeColor=ink,ShowImageMargin=false,ShowCheckMargin=true};
+   var area=Screen.FromControl(this).WorkingArea.Size;
+   foreach(int option in new[]{0}.Concat(zoomSteps.Where(n=>ValidZoom(n,area)>0))){
+    int value=option;
+    var item=new ToolStripMenuItem(ZoomCaption(value)){Checked=value==selected,AutoSize=false,Size=new Size(pick.Width,Px(30))};
+    item.Click+=delegate{selected=value;pick.Text=ZoomCaption(value)+"  ▾";apply.Enabled=selected!=zoomPercent;};
+    menu.Items.Add(item);
+   }
+   menu.Closed+=delegate{if(!pick.IsDisposed)pick.BeginInvoke(new Action(menu.Dispose));};
+   menu.Show(pick,new Point(0,pick.Height));
+  };
+  pick.SetBounds(card.Width-330,20,163,38);apply.SetBounds(card.Width-154,20,131,38);
+  card.Controls.AddRange(new Control[]{pick,apply});
+  pick.Anchor=apply.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+  serverList.Controls.Add(card);
+  card.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
  }
  class ServerLine:Panel{
   string title;

@@ -14,7 +14,10 @@ partial class Desk {
  Action[] renders=Enumerable.Repeat<Action>(delegate{},9).ToArray();
  void RenderCurrent(){if(tabs.SelectedTab!=null&&tabs.SelectedTab.Tag is int)renders[(int)tabs.SelectedTab.Tag]();}
  bool signOut;
- Desk(bool preview=false){
+ int requestedZoom=-1;
+ Rectangle zoomBounds;
+ bool zoomMaximized;
+ Desk(bool preview=false,Desk previous=null){
   Font=normal;Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Shell();
@@ -31,6 +34,22 @@ partial class Desk {
   if(ShowTab(Grant.ConfigTab))SetupServers();
   if(ShowTab(Grant.Events))Page("Журнал",2);
   UpdateHeader();Health(null);
+  if(previous!=null){
+   foreach(var pair in previous.daily)daily[pair.Key]=pair.Value;
+   machines=previous.machines;people=previous.people;catalogReady=previous.catalogReady;
+   stateCache=previous.stateCache;sleepEvents=previous.sleepEvents;
+   status.Text=previous.status.Text;Health(previous.online);
+   compact=previous.compact;expanded=previous.expanded;
+   StartPosition=FormStartPosition.Manual;
+   var rect=previous.zoomBounds;var area=Screen.FromRectangle(rect).WorkingArea;
+   rect.Width=Math.Min(area.Width,Math.Max(rect.Width,MinimumSize.Width));
+   rect.Height=Math.Min(area.Height,Math.Max(rect.Height,MinimumSize.Height));
+   rect.X=Math.Max(area.Left,Math.Min(rect.X,area.Right-rect.Width));
+   rect.Y=Math.Max(area.Top,Math.Min(rect.Y,area.Bottom-rect.Height));
+   Bounds=rect;SizeRail();
+   if(previous.zoomMaximized)WindowState=FormWindowState.Maximized;
+   tabs.SelectedTab=serverPage;
+  }
   FinishLayout(preview);
  }
  void FinishLayout(bool preview){
@@ -44,7 +63,7 @@ partial class Desk {
   RenderCurrent();
 
   if(!preview&&(machineLists.Count>0||monitoring!=null))StartStatus();
-  if(!preview)Shown+=async delegate{poll.Start();await RefreshAD();};
+  if(!preview)Shown+=async delegate{poll.Start();if(!catalogReady)await RefreshAD();};
  }
  async Task RefreshAD(){
   if(String.IsNullOrEmpty(domain)){status.Text=EditSettings?"Домен не настроен. Откройте «Настройки».":"Домен не настроен. Обратитесь к администратору.";if(EditSettings)tabs.SelectedTab=tabs.TabPages.Find(t=>(int)t.Tag==5);return;}
@@ -66,7 +85,7 @@ partial class Desk {
   var bar=new FilterBar(title,devices?new[]{"Все","ПК","Контроллеры"}:index==2?new[]{"Все","Входы","Ошибки"}:new string[0]);
   var find=bar.Search;
   var columns=index==1?new[]{"Имя","Логин","Отдел","Почта"}:index==2?new[]{"Дата и время","Windows / логин","Событие","Подробности"}:new[]{"Имя","DNS-имя","IP-адрес","Сеть","Сеанс","Тип"};
-  var list=new Table(columns,devices?new[]{16,22,14,12,20,16}:index==2?new[]{20,20,23,37}:new[]{29,21,21,29}){Devices=devices};
+  var list=new Table(columns,devices?new[]{16,22,14,12,20,16}:index==2?new[]{20,20,23,37}:new[]{29,21,21,29}){Devices=devices,DirectoryUsers=index==1};
   if(index==0){homeTable=list;managementPage=page;managementFilters=bar;}
   Action render=delegate{
    IEnumerable<string[]> rows=machines;

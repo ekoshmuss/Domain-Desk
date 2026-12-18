@@ -76,9 +76,17 @@ partial class Desk : Form {
    else MessageBox.Show(e.Exception.Message,"DomainDesk");
   };
   while(Login()){
-   using(var window=new Desk()){
-    Application.Run(window);
-    if(!window.signOut)break;
+   Desk previous=null;
+   while(true){
+    using(var window=new Desk(false,previous)){
+     Application.Run(window);
+     if(window.requestedZoom<0){
+      if(!window.signOut)return;
+      break;
+     }
+     SetZoom(window.requestedZoom);
+     previous=window;
+    }
    }
    Array.Clear(sessionKey,0,sessionKey.Length);current=null;accounts.Clear();servers.Clear();active=-1;
    domain=user=secret=localName=endpoint=controller=workstationDns="";silent=false;savedImage=null;

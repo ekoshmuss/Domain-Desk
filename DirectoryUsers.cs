@@ -9,6 +9,10 @@ using System.Windows.Forms;
 partial class Desk {
  // The first four fields are visible. The remaining fields identify and protect the target.
  static readonly string[] personFields={"displayName","sAMAccountName","department","mail","objectGUID","userAccountControl","userPrincipalName","adminCount","isCriticalSystemObject"};
+ static bool IsDirectoryDisabled(string[] row){
+  int flags;
+  return row!=null&&row.Length>=6&&Int32.TryParse(row[5],out flags)&&(flags&2)!=0;
+ }
  static int DirectoryFlags(string[] row,string login){
   int flags;Guid guid;
   if(row.Length!=personFields.Length||!Guid.TryParseExact(row[4],"N",out guid)||guid==Guid.Empty||

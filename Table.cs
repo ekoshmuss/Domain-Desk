@@ -5,7 +5,6 @@ using System.Drawing;
 using System.Windows.Forms;
 partial class Desk{
  class Table:Control{
-  static readonly Font rowText=UiFont("Segoe UI",13),rowName=UiFont("Segoe UI Semibold",13),badge=UiFont("Segoe UI",11.75f),rowIcon=UiFont("Segoe MDL2 Assets",14);
   public List<ListViewItem> Items=new List<ListViewItem>();
   public int Start,Selected=-1,PageSize=10;
   public int End{get{return Math.Min(Items.Count,Start+PageSize);}}
@@ -45,7 +44,7 @@ partial class Desk{
    menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
    menu.Show(this,new Point(Px(x),Px(Header)));
   }
-  public bool Devices,Accounts;
+  public bool Devices,Accounts,DirectoryUsers;
   public Func<string,bool> Starred;
   int hover=-1;
   const int Header=46,Footer=46;
@@ -159,14 +158,22 @@ partial class Desk{
    }
    for(int r=Start;r<End;r++){
     int y=Header+(r-Start)*RowHeight;bool on=Selected==r;
-    if(on||r==hover||r%2==1)Box(g,on?Color.FromArgb(108,92,181):r==hover?pale:Color.FromArgb(248,247,254),0,y,w,RowHeight,0);
-    Color text=on?Color.White:ink;
-    var entry=Items[r];x=left;
+    var entry=Items[r];
+    bool disabled=DirectoryUsers&&IsDirectoryDisabled(entry.Tag as string[]);
+    if(disabled&&!on)Box(g,r==hover?Color.FromArgb(248,218,223):Color.FromArgb(255,237,239),0,y,w,RowHeight,0);
+    else if(on||r==hover||r%2==1)Box(g,on?Color.FromArgb(108,92,181):r==hover?pale:Color.FromArgb(248,247,254),0,y,w,RowHeight,0);
+    Color text=on?Color.White:disabled?Color.FromArgb(124,53,68):ink;
+    x=left;
+    if(disabled)Box(g,Color.FromArgb(196,63,80),0,y,4,RowHeight,0);
     if(Devices)Txt(g,on?"\uE73D":"\uE739",rowIcon,on?Color.White:lav,12,y,23,RowHeight,true);
     for(int j=0;j<Titles.Length;j++){
      int col=room*Weights[j]/100;
      string value=entry.SubItems[j].Text;
-     if((Devices&&(j==3||j==4))||(Accounts&&j>=2)){
+     if(disabled&&j==0){
+      Box(g,Color.FromArgb(175,44,66),x,y+(RowHeight-23)/2,82,23,11);
+      Txt(g,"Отключён",badge,Color.White,x,y,82,RowHeight,true);
+      Txt(g,value,rowName,text,x+90,y,col-96,RowHeight);
+     }else if((Devices&&(j==3||j==4))||(Accounts&&j>=2)){
       Color chip=Devices&&j==4&&Object.Equals(entry.SubItems[j].Tag,true)?Color.FromArgb(26,126,76):
        value=="В сети"||value=="Да"?Color.FromArgb(0,121,121):
        value=="Не в сети"||value=="Нет DNS"?Color.FromArgb(192,53,61):

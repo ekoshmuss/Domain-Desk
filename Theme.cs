@@ -6,11 +6,42 @@ using System.Windows.Forms;
 using System.Linq;
 partial class Desk {
  static readonly Color paper=Color.FromArgb(245,243,254),ink=Color.FromArgb(51,45,101),lav=Color.FromArgb(154,137,230),aqua=Color.FromArgb(17,193,189),mint=Color.FromArgb(103,205,123),coral=Color.FromArgb(247,107,100),pale=Color.FromArgb(233,229,251);
- static readonly float density=ScreenDensity();
+ static readonly int[] zoomSteps={90,100,110,115,120,125,130,135,140,150,160,175,200};
+ const string zoomKey=@"HKEY_CURRENT_USER\Software\DomainDesk";
+ static int ValidZoom(int value,Size area){
+  return zoomSteps.Contains(value)&&956*value<=area.Width*100&&600*value<=area.Height*100?value:0;
+ }
+ static int ReadZoom(){
+#if !PREVIEW
+  try{
+   int value;
+   if(Int32.TryParse(Convert.ToString(Microsoft.Win32.Registry.GetValue(zoomKey,"InterfacePercent",0)),out value))
+    return ValidZoom(value,Screen.FromPoint(Cursor.Position).WorkingArea.Size);
+  }catch(System.Security.SecurityException){}catch(UnauthorizedAccessException){}catch(System.IO.IOException){}
+#endif
+  return 0;
+ }
+ static readonly float autoDensity=ScreenDensity();
+ static int zoomPercent=ReadZoom();
+ static float density=zoomPercent==0?autoDensity:zoomPercent/100f;
+ static readonly Dictionary<float,Font[]> zoomFonts=new Dictionary<float,Font[]>();
+ static Font mini,normal,strong,big,symbol,smallIcon,rowText,rowName,badge,rowIcon;
+ static Desk(){SetZoom(zoomPercent);}
+ static void SetZoom(int percent){
+  zoomPercent=percent;density=percent==0?autoDensity:percent/100f;
+  Font[] fonts;
+  if(!zoomFonts.TryGetValue(density,out fonts)){
+   fonts=new[]{UiFont("Segoe UI",12.5f),UiFont("Segoe UI",14),UiFont("Segoe UI Semibold",14),
+    UiFont("Segoe UI",21,FontStyle.Bold),UiFont("Segoe MDL2 Assets",20),UiFont("Segoe MDL2 Assets",16),
+    UiFont("Segoe UI",13),UiFont("Segoe UI Semibold",13),UiFont("Segoe UI",11.75f),UiFont("Segoe MDL2 Assets",14)};
+   zoomFonts.Add(density,fonts);
+  }
+  mini=fonts[0];normal=fonts[1];strong=fonts[2];big=fonts[3];symbol=fonts[4];smallIcon=fonts[5];
+  rowText=fonts[6];rowName=fonts[7];badge=fonts[8];rowIcon=fonts[9];
+ }
  static Font UiFont(string face,float pixels,FontStyle style=FontStyle.Regular){
   return new Font(face,(float)Math.Round(pixels*density),style,GraphicsUnit.Pixel);
  }
- static readonly Font mini=UiFont("Segoe UI",12.5f),normal=UiFont("Segoe UI",14),strong=UiFont("Segoe UI Semibold",14),big=UiFont("Segoe UI",21,FontStyle.Bold),symbol=UiFont("Segoe MDL2 Assets",20),smallIcon=UiFont("Segoe MDL2 Assets",16);
  static float DisplayScale(int width,int height,float windows){
   float areaScale=width>=3600&&height>=1900?2f:width>=2350&&height>=1250?1.5f:width>=1800&&height>=1000?1.25f:width>=1550&&height>=870?1.125f:1f;
   return Math.Max(windows,areaScale);

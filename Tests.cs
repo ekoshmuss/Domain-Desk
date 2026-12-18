@@ -81,6 +81,27 @@ partial class Desk {
    if(!rejected||servers.Count!=5)throw new Exception("Limit");
    Commit(servers,0);
    if(secret!="test-only"||controller!=""||domain!="corp.local")throw new Exception("Switch");
+   int originalZoom=zoomPercent;
+   Desk lastWindow=null;
+   foreach(int percent in new[]{150,125,115,100,90,0}){
+    SetZoom(percent);
+    using(var sample=new Desk(true,lastWindow)){
+     sample.StartPosition=System.Windows.Forms.FormStartPosition.Manual;sample.Location=new System.Drawing.Point(-6000,-6000);
+     sample.Opacity=0;sample.ShowInTaskbar=false;
+     sample.Shown+=delegate{
+      sample.tabs.SelectedTab=sample.serverPage;
+      var zoom=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<ZoomCard>(sample.serverList.Controls));
+      foreach(System.Windows.Forms.Control button in zoom.Controls)
+       if(button.Left<0||button.Right>zoom.Width||button.Bottom>zoom.Height||!button.Visible)throw new Exception("Zoom controls "+percent);
+      if(sample.Font.Size!=Px(14)||rowName.Size!=Px(13)||lastWindow!=null&&!sample.catalogReady)throw new Exception("Zoom session "+percent);
+      sample.catalogReady=true;sample.zoomBounds=sample.Bounds;sample.Close();
+     };
+     System.Windows.Forms.Application.Run(sample);
+     lastWindow=sample;
+    }
+   }
+   SetZoom(originalZoom);
+   Console.WriteLine("Zoom redraw, settings buttons, session and disabled AD rows OK");
    using(var f=new Desk(true)){
     var handle=f.tabs.Handle;
     f.ShowServerList();
