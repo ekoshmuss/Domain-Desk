@@ -15,7 +15,7 @@ partial class Desk {
  void RenderCurrent(){if(tabs.SelectedTab!=null&&tabs.SelectedTab.Tag is int)renders[(int)tabs.SelectedTab.Tag]();}
  bool signOut;
  Desk(bool preview=false){
-  Font=new Font("Segoe UI",10);Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
+  Font=normal;Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Shell();
   poll.Tick+=async delegate{await MonitorServer();};

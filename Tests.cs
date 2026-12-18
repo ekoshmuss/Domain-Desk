@@ -5,6 +5,9 @@ partial class Desk {
  public static void Test(){
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   try{
+   if(DisplayScale(1920,1080,1)!=1.25f||DisplayScale(2560,1440,1)!=1.5f||DisplayScale(1920,1080,1.5f)!=1.5f||DisplayScale(1366,768,1)!=1)throw new Exception("Display scaling");
+   if((int)normal.Size!=Px(14)||mini.Size<Px(12))throw new Exception("Font scaling");
+   Console.WriteLine("Full HD, QHD, small screen and Windows scale OK");
    string gateName=InstanceName()+".Test."+Guid.NewGuid().ToString("N");
    using(var primary=new System.Threading.Mutex(true,gateName)){
     try{
@@ -106,6 +109,7 @@ partial class Desk {
     var line=f.machineLists[0].Items[0];
     if(line.SubItems.Count!=6||line.SubItems[0].Text!="WORK-01"||line.SubItems[1].Text!=row[1]||line.SubItems[2].Text!="192.0.2.15"||line.SubItems[4].Text!="Вход не выполнен"||line.SubItems[5].Text!="Компьютер")throw new Exception("Computer columns");
     if(f.tabs.SelectedTab!=f.monitoring||f.tabs.TabPages[1].Text!="Избранное"||f.tabs.TabPages[2].Text!="Управление")throw new Exception("Menu order");
+    if(f.rail.Cursor!=System.Windows.Forms.Cursors.Default)throw new Exception("Menu pointer");
     f.catalogReady=true;
     var ctrl=MachineRow("dc","dc.example.test","516");
     f.machines.Add(ctrl);

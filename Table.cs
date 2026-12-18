@@ -59,7 +59,7 @@ partial class Desk{
    base.OnResize(e);int size=Math.Max(3,Math.Min(30,(Dip(Height)-Header-Footer-4)/44));
    if(size!=PageSize){PageSize=size;Start=Math.Max(0,Selected>=0?Selected/size*size:Start/size*size);}
   }
-  int Slot{get{return Dip(Width)<940?27:31;}}
+  int Slot{get{return Dip(Width)<940?30:36;}}
   int ActionLeft{get{return Dip(Width)-Icons.Length*Slot-13;}}
   int At(int y){return y<Header||y>=Dip(Height)-Footer-4?-1:Start+(y-Header)/RowHeight;}
   int IconAt(int x){return x<ActionLeft?-1:(x-ActionLeft)/Slot;}
@@ -108,6 +108,31 @@ partial class Desk{
   }
   int Pages{get{return Math.Max(1,(Items.Count+PageSize-1)/PageSize);}}
   int FirstPage{get{return Math.Max(0,Math.Min(Pages-5,Start/PageSize-2));}}
+  static void DrawAction(Graphics g,string icon,int x,int y,int size,Color color){
+   Box(g,color,x,y,size,size,8);
+   float cx=x+size/2f,cy=y+size/2f;
+   using(var pen=new Pen(Color.White,1.65f)){
+    pen.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;
+    pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
+    if(icon=="\uE7B3"){
+     g.DrawBezier(pen,cx-9,cy,cx-4,cy-8,cx+4,cy-8,cx+9,cy);
+     g.DrawBezier(pen,cx-9,cy,cx-4,cy+8,cx+4,cy+8,cx+9,cy);
+     g.FillEllipse(Brushes.White,cx-2.6f,cy-2.6f,5.2f,5.2f);
+    }else if(icon=="\uE7F4"){
+     g.DrawRectangle(pen,cx-8,cy-7,16,11);
+     g.DrawLine(pen,cx,cy+4,cx,cy+7);
+     g.DrawLine(pen,cx-4,cy+7,cx+4,cy+7);
+    }else if(icon=="\uE734"||icon=="\uE735"){
+     var points=new PointF[10];
+     for(int n=0;n<10;n++){
+      double angle=n*Math.PI/5-Math.PI/2;float radius=n%2==0?9:4.4f;
+      points[n]=new PointF(cx+radius*(float)Math.Cos(angle),cy+radius*(float)Math.Sin(angle));
+     }
+     if(icon=="\uE735")g.FillPolygon(Brushes.White,points);
+     g.DrawPolygon(pen,points);
+    }else Txt(g,icon,smallIcon,Color.White,x,y,size,size,true);
+   }
+  }
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);int w=Width-4,h=Height-5;
    if(w<200||h<110)return;
@@ -133,7 +158,7 @@ partial class Desk{
    }
    for(int r=Start;r<End;r++){
     int y=Header+(r-Start)*RowHeight;bool on=Selected==r;
-    if(on||r==hover||r%2==1)Box(g,on?Color.FromArgb(173,158,237):r==hover?pale:Color.FromArgb(250,249,255),0,y,w,RowHeight,0);
+    if(on||r==hover||r%2==1)Box(g,on?Color.FromArgb(108,92,181):r==hover?pale:Color.FromArgb(248,247,254),0,y,w,RowHeight,0);
     Color text=on?Color.White:ink;
     var entry=Items[r];x=left;
     if(Devices)Txt(g,on?"\uE73D":"\uE739",smallIcon,on?Color.White:lav,12,y,23,RowHeight,true);
@@ -141,20 +166,24 @@ partial class Desk{
      int col=room*Weights[j]/100;
      string value=entry.SubItems[j].Text;
      if((Devices&&(j==3||j==4))||(Accounts&&j>=2)){
-      Color chip=Devices&&j==4&&Object.Equals(entry.SubItems[j].Tag,true)?mint:value=="В сети"||value=="Да"?aqua:value=="Не в сети"||value=="Нет DNS"?coral:value=="Неизвестно"||value=="…"||value=="—"?Color.FromArgb(173,166,206):value=="Вход не выполнен"?lav:Color.FromArgb(245,157,73);
-      int cw=Math.Min(col-4,Math.Max(34,Dip(TextRenderer.MeasureText(value,mini).Width)+12));
-      Box(g,chip,x,y+(RowHeight-23)/2,cw,23,12);Txt(g,value,mini,Color.White,x+3,y,cw-6,RowHeight,true);
+      Color chip=Devices&&j==4&&Object.Equals(entry.SubItems[j].Tag,true)?Color.FromArgb(26,126,76):
+       value=="В сети"||value=="Да"?Color.FromArgb(0,121,121):
+       value=="Не в сети"||value=="Нет DNS"?Color.FromArgb(192,53,61):
+       value=="Неизвестно"||value=="…"||value=="—"?Color.FromArgb(99,90,142):
+       value=="Вход не выполнен"?blue:Color.FromArgb(168,78,9);
+      int cw=Math.Min(col-5,Math.Max(36,Dip(TextRenderer.MeasureText(value,mini,Size.Empty,TextFormatFlags.NoPadding).Width)+18));
+      Box(g,chip,x,y+(RowHeight-26)/2,cw,26,13);Txt(g,value,mini,Color.White,x+4,y,cw-8,RowHeight,true);
      }else{
       Txt(g,Devices&&j==5&&col<133&&value=="Контроллер домена"?"Контроллер":value,j==0?strong:normal,text,x,y,col-7,RowHeight);
      }
      x+=col;
     }
     for(int j=0;j<Icons.Length;j++){
-     int cx=ActionLeft+j*Slot,cy=y+(RowHeight-24)/2;
-     var color=Allowed(r,j)?(j==0?mint:j==1&&Devices?aqua:coral):Color.FromArgb(207,202,230);
-     Box(g,color,cx,cy,24,24,7);
+     int size=Slot==30?26:29,cx=ActionLeft+j*Slot,cy=y+(RowHeight-size)/2;
+     var color=Allowed(r,j)?(j==0?Color.FromArgb(41,161,95):j==1&&Devices?Color.FromArgb(0,153,154):Color.FromArgb(229,82,83)):Color.FromArgb(207,202,230);
+
      string icon=Devices&&j==2&&Starred!=null&&!Starred(entry.SubItems[1].Text)?"\uE734":Icons[j];
-     Txt(g,icon,smallIcon,Color.White,cx,cy,24,24,true);
+     DrawAction(g,icon,cx,cy,size,color);
     }
    }
    if(Items.Count==0)Txt(g,Collecting?"Проверяем состояние компьютеров…":"Нет записей",normal,ink,0,Header,w,h-Header-Footer,true);

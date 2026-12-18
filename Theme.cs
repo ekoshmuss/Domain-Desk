@@ -5,15 +5,25 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using System.Linq;
 partial class Desk {
- static readonly Color paper=Color.FromArgb(245,243,254),ink=Color.FromArgb(73,63,134),lav=Color.FromArgb(154,137,230),aqua=Color.FromArgb(17,193,189),mint=Color.FromArgb(103,205,123),coral=Color.FromArgb(247,107,100),pale=Color.FromArgb(233,229,251);
- static readonly Font mini=new Font("Segoe UI",8.5f),normal=new Font("Segoe UI",9.5f),strong=new Font("Segoe UI",9,FontStyle.Bold),big=new Font("Segoe UI",16,FontStyle.Bold),symbol=new Font("Segoe MDL2 Assets",13),smallIcon=new Font("Segoe MDL2 Assets",10);
+ static readonly Color paper=Color.FromArgb(245,243,254),ink=Color.FromArgb(51,45,101),lav=Color.FromArgb(154,137,230),aqua=Color.FromArgb(17,193,189),mint=Color.FromArgb(103,205,123),coral=Color.FromArgb(247,107,100),pale=Color.FromArgb(233,229,251);
  static readonly float density=ScreenDensity();
+ static Font UiFont(string face,float pixels,FontStyle style=FontStyle.Regular){
+  return new Font(face,(float)Math.Round(pixels*density),style,GraphicsUnit.Pixel);
+ }
+ static readonly Font mini=UiFont("Segoe UI",12.5f),normal=UiFont("Segoe UI",14),strong=UiFont("Segoe UI Semibold",14),big=UiFont("Segoe UI",21,FontStyle.Bold),symbol=UiFont("Segoe MDL2 Assets",20),smallIcon=UiFont("Segoe MDL2 Assets",16);
+ static float DisplayScale(int width,int height,float windows){
+  float areaScale=width>=3600&&height>=1900?2f:width>=2350&&height>=1250?1.5f:width>=1800&&height>=1000?1.25f:width>=1550&&height>=870?1.125f:1f;
+  return Math.Max(windows,areaScale);
+ }
  static float ScreenDensity(){
 #if PREVIEW
   if(Environment.GetEnvironmentVariable("DESK_SCALE")=="150")return 1.5f;
   if(Environment.GetEnvironmentVariable("DESK_SCALE")=="125")return 1.25f;
+  return 1f;
+#else
+  var bounds=Screen.FromPoint(Cursor.Position).Bounds;
+  using(var g=Graphics.FromHwnd(IntPtr.Zero))return DisplayScale(bounds.Width,bounds.Height,g.DpiX/96f);
 #endif
-  using(var g=Graphics.FromHwnd(IntPtr.Zero))return Math.Max(1f,g.DpiX/96f);
  }
  static int Px(int units){return (int)Math.Round(units*density);}
  static int Dip(int pixels){return (int)Math.Round(pixels/density);}
@@ -23,7 +33,7 @@ partial class Desk {
  static Graphics Canvas(Graphics g){
   g.SmoothingMode=SmoothingMode.AntiAlias;
   g.PixelOffsetMode=PixelOffsetMode.Half;
-  g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+  g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
   if(density!=1)g.ScaleTransform(density,density);
   return g;
  }
@@ -44,23 +54,14 @@ partial class Desk {
    }
   }
  }
- static readonly Dictionary<Font,Font> drawFonts=new Dictionary<Font,Font>();
- static readonly StringFormat leftFormat=TextStyle(false),centerFormat=TextStyle(true);
- static StringFormat TextStyle(bool center){
-  return new StringFormat(StringFormat.GenericTypographic){
-   LineAlignment=StringAlignment.Center,Alignment=center?StringAlignment.Center:StringAlignment.Near,
-   Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap
-  };
- }
  static void Txt(Graphics g,string text,Font font,Color color,int x,int y,int width,int height,bool center=false){
   if(width<1||height<1||String.IsNullOrEmpty(text))return;
-  Font face;
-  if(!drawFonts.TryGetValue(font,out face)){
-   face=new Font(font.FontFamily,font.SizeInPoints*96f/72f,font.Style,GraphicsUnit.Pixel);
-   if(font==mini||font==normal||font==strong||font==big||font==symbol||font==smallIcon)drawFonts.Add(font,face);
-  }
-  using(var brush=new SolidBrush(color))g.DrawString(text,face,brush,new RectangleF(x,y,width,height),center?centerFormat:leftFormat);
-  if(!drawFonts.ContainsKey(font))face.Dispose();
+  // GDI uses physical pixels and ignores the world transform for vector shapes.
+  var bounds=Rectangle.FromLTRB(Px(x),Px(y),Px(x+width),Px(y+height));
+  var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
+  if(center)flags|=TextFormatFlags.HorizontalCenter;
+  if(font.Unit==GraphicsUnit.Pixel)TextRenderer.DrawText(g,text,font,bounds,color,flags);
+  else using(var face=UiFont(font.Name,font.SizeInPoints*96f/72f,font.Style))TextRenderer.DrawText(g,text,face,bounds,color,flags);
  }
  class SoftButton:Button {
   public bool Circle;public string Glyph;public Color Surface=Color.Empty;
@@ -99,7 +100,7 @@ partial class Desk {
 
   public Rail(Desk owner){
    app=owner;Width=208;Dock=DockStyle.Left;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;
-   AccessibleName="Навигация";TabStop=true;
+   Cursor=Cursors.Default;AccessibleName="Навигация";TabStop=true;
   }
 
   int Step{get{return Math.Min(51,Math.Max(30,(Dip(Height)-(Dip(Height)>660?282:201))/Math.Max(1,app.tabs.TabCount)));}}
@@ -118,9 +119,9 @@ partial class Desk {
    for(int i=0;i<app.tabs.TabCount;i++){
     int y=Y(i);bool on=app.tabs.SelectedIndex==i;
     var tab=app.tabs.TabPages[i];var color=on?blue:Color.White;
-    if(on||hover==i)Box(g,on?Color.White:Color.FromArgb(136,122,201),10,y,w-20,Step-7,10);
+    if(on||hover==i)Box(g,on?Color.White:Color.FromArgb(130,115,197),10,y,w-20,Step-7,10);
     Txt(g,icons[(int)tab.Tag],symbol,color,full?17:10,y,full?31:w-20,Step-7,true);
-    if(full)Txt(g,tab.Text,strong,color,53,y,w-60,Step-7);
+    if(full)Txt(g,tab.Text,strong,color,53,y,w-63,Step-7);
    }
    if(full&&Height>660){
     Txt(g,"КОНТРОЛЛЕР",mini,pale,20,Height-164,w-35,19);
@@ -148,7 +149,7 @@ partial class Desk {
    for(int i=0;i<app.tabs.TabCount;i++)if(y>=Y(i)&&y<Y(i)+Step-7)return i;return -1;
   }
   protected override void OnMouseMove(MouseEventArgs e){
-   int i=Hit(Dip(e.Y));if(hover==i)return;hover=i;Cursor=i==-1?Cursors.Default:Cursors.Hand;
+   int i=Hit(Dip(e.Y));if(hover==i)return;hover=i;Cursor=Cursors.Default;
    Invalidate();
   }
   protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
