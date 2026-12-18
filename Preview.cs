@@ -1,0 +1,63 @@
+﻿using System;
+using System.Windows.Forms;
+using System.Drawing;
+partial class Desk{
+ [STAThread]public static void Preview(){
+  Application.EnableVisualStyles();
+  localName="Алексей";domain="corp.local";controller="dc01.corp.local";user=@"CORP\support";workstationDns="";silent=false;
+  active=0;servers.Add(Server.Current());servers[0].Title="Центральный офис";
+  foreach(string name in new[]{"Северный филиал","Склад","Резервный сервер","Южный филиал"})servers.Add(new Server{Title=name,Domain=domain,Address="dc0"+(servers.Count+1)+".corp.local",Login=user});
+  current=new Operator{Name=localName,Rights=Grant.All};accounts.Add(current);
+  foreach(string s in new[]{"Мария","Дмитрий","Ирина","Андрей","Алина","Александр","Антон"})accounts.Add(new Operator{Name=s,Rights=Grant.View|Grant.Consent|(accounts.Count%2==0?Grant.Control:0)});
+  using(var f=new Desk(true)){
+   f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-6000,-6000);f.ShowInTaskbar=false;f.Opacity=0;f.Show();
+   f.Health(true);
+   foreach(bool cmd in new[]{true,false})using(var modal=new ActionWindow("work-02.corp.local",cmd)){
+    modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
+    using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+(cmd?"actions":"connect")+".png");}
+   }
+   for(int i=0;i<48;i++){
+    string name=(i==0?"DC":i%3==0?"OFFICE":"WORK")+"-"+(i+1).ToString("00");
+    string dns=name.ToLower()+".corp.local";
+    f.machines.Add(MachineRow(name,dns,i==0?"516":"515"));
+    f.stateCache[dns]=new MachineInfo{Address="192.0.2."+(i+4),Network=i%6==3?"Не в сети":"В сети",Session=new[]{"","Вход не выполнен","","Неизвестно","Сеанс отключён",""}[i%6]};
+   }
+   foreach(var pair in f.stateCache)if(pair.Value.Session==""){var sample=new SessionInfo();sample.Add(8,"Console",0,"user"+pair.Key.Split('.')[0].Split('-')[1]);pair.Value.SetSession(sample);}
+   f.status.Text="Компьютеров    48      Пользователей    125      •      Просмотр с согласием";
+   foreach(int i in new[]{0,4,5,6,7,8,9,10,11}){
+    f.ClientSize=i==6||i==9?new Size(964,600):new Size(1350,785);
+    f.tabs.SelectedIndex=i==10?8:i==11?7:i==6?0:i==4?5:i==5?7:i==7||i==9?4:i==8?6:i;f.RenderCurrent();
+    if(i==11)f.OpenEditor(0);
+    if(i==7||i==9){
+     int k=0;
+     foreach(var server in servers){
+      var data=new Reading{Target=server.Address,Time=DateTime.Today.AddHours(14).AddMinutes(32),Available=k!=3};
+      if(k==3)data.Error="Соединение с контроллером по TCP 389 недоступно.";
+      else if(k==4)data.Warning="WMI • Нет доступа. Проверьте учётную запись и права чтения.";
+      else{
+       data.Cpu=new[]{28,58,92}[k];data.Memory=new[]{46,73,84}[k];data.Total=32d*1073741824;data.Free=data.Total*(100-data.Memory.Value)/100;
+       data.Disks.Add(new Volume{Name="C:",Size=120d*1073741824,Free=(74d-18*k)*1073741824,Busy=24+13*k});
+       data.Disks.Add(new Volume{Name="D:",Size=500d*1073741824,Free=(204d-90*k)*1073741824,Busy=7+14*k});
+      }
+      f.tiles[server].Display(data);k++;
+     }
+     f.Summary();
+    }f.PerformLayout();Application.DoEvents();
+    using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){
+     using(var all=new Bitmap(f.Width,f.Height)){
+      f.DrawToBitmap(all,new Rectangle(0,0,f.Width,f.Height));
+      var origin=f.PointToScreen(Point.Empty);
+      using(var g=Graphics.FromImage(bmp))g.DrawImageUnscaled(all,f.Left-origin.X,f.Top-origin.Y);
+     }
+     bmp.Save("preview-"+i+".png");
+    }
+   }
+  }
+ }
+}
+class PreviewApp{[STAThread] static void Main(){Desk.Preview();}}
+
+
+
+
+

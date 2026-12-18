@@ -1,0 +1,164 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+partial class Desk {
+ Sheet serverPage;
+ Panel serverList;
+ Sheet fullEditor;
+ int editIndex=-1;
+ void SetupServers(){
+  serverPage=new Sheet("Настройки"){Tag=5,BackColor=paper};
+  serverList=new Panel{Dock=DockStyle.Fill,BackColor=paper,AutoScroll=true};
+  serverPage.Controls.Add(serverList);
+  tabs.Add(serverPage);
+  resetEditor=ShowServerList;
+  renders[5]=ShowServerList;
+  ShowServerList();
+  if(active<0&&EditSettings)tabs.SelectedTab=serverPage;
+ }
+ void ShowServerList(){
+  if(fullEditor!=null){fullEditor.Dispose();fullEditor=null;}
+  editIndex=-1;
+  serverList.Visible=true;
+  serverList.SuspendLayout();
+  while(serverList.Controls.Count>0)serverList.Controls[0].Dispose();
+  serverList.Controls.Add(new Label{Text="НАСТРОЙКИ",Font=big,ForeColor=blue,Left=0,Top=26,AutoSize=true});
+  var count=new Label{Text="Серверы    "+servers.Count+" из "+Limit,ForeColor=ink,Font=normal,Left=190,Top=34,AutoSize=true};
+  serverList.Controls.Add(count);
+  if(EditSettings){
+   var add=Btn("+   Добавить сервер",198,delegate{OpenEditor(servers.Count);});
+   add.SetBounds(serverList.ClientSize.Width-205,24,198,38);add.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+   add.Enabled=servers.Count<Limit;add.BackColor=mint;serverList.Controls.Add(add);
+  }
+  if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=112,Font=normal});
+  for(int i=0;i<servers.Count;i++){
+   int index=i;
+   var row=new ServerLine(servers[i].Name);
+   row.SetBounds(0,89+i*73,serverList.ClientSize.Width-5,63);
+   row.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+   if(EditSettings){
+    var pencil=(SoftButton)Btn("",35,delegate{OpenEditor(index);});
+    var bin=(SoftButton)Btn("",35,async delegate{await DeleteServer(index);});
+    pencil.AccessibleName="Изменить сервер";bin.AccessibleName="Удалить сервер";
+    pencil.Glyph="\uE70F";bin.Glyph="\uE74D";pencil.BackColor=aqua;bin.BackColor=coral;
+    pencil.SetBounds(row.Width-106,12,35,35);bin.SetBounds(row.Width-59,12,35,35);
+    pencil.Anchor=bin.Anchor=AnchorStyles.Right|AnchorStyles.Top;
+    row.Controls.AddRange(new Control[]{pencil,bin});
+   }
+   serverList.Controls.Add(row);
+  }
+  serverList.ResumeLayout();
+ }
+ class ServerLine:Panel{
+  string title;
+  public ServerLine(string name){title=name;AccessibleName=name;DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.White;}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=e.Graphics;g.Clear(paper);
+   Box(g,pale,2,3,Width-3,Height-3,14);Box(g,Color.White,0,0,Width-3,Height-4,14);
+   Txt(g,"\uE968",symbol,blue,15,0,36,Height-4,true);
+   Txt(g,title,strong,ink,62,0,Width-188,Height-4);
+  }
+ }
+ async Task DeleteServer(int i){
+  Require(Grant.Settings);
+  if(i<0||i>=servers.Count||!EditSettings)return;
+  if(MessageBox.Show(this,"Удалить из приложения сервер «"+servers[i].Name+"»?","Настройки",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+  var next=new List<Server>(servers);next.RemoveAt(i);
+  int selected=i==active?Math.Min(i,next.Count-1):active-(i<active?1:0);
+  try{Commit(next,selected);await ChangedServer();}
+  catch(Exception ex){Failure("Ошибка удаления профиля",ex.Message);}
+ }
+ void OpenEditor(int position){
+  Require(Grant.Settings);
+  if(!EditSettings||position<0||position>servers.Count||position>=Limit)return;
+  editIndex=position;
+  bool fresh=position==servers.Count;
+  var item=fresh?new Server{Title="",Domain=domain,Address="",Login=user,Dns=workstationDns}:servers[position];
+  serverList.Visible=false;
+  var form=fullEditor=new Sheet("Сервер"){BackColor=paper,AutoScroll=true};
+  serverPage.Controls.Add(form);form.BringToFront();
+  var back=Btn("‹   К списку",138,delegate{ShowServerList();});back.SetBounds(0,25,138,36);
+  var title=new Label{Text=fresh?"НОВЫЙ СЕРВЕР":"ИЗМЕНЕНИЕ СЕРВЕРА",Font=big,ForeColor=blue,AutoSize=true,Left=164,Top=27};
+  var card=new ServerCard{Data=fresh?null:item,Live=!fresh&&position==active};
+  var fields=new ServerForm();
+  form.Controls.AddRange(new Control[]{back,title,card,fields});
+  string[] values={item.Title??item.Name,item.Domain,item.Address,item.Login,"",item.Dns};
+  if(fresh&&servers.Count==0){
+   using(var hints=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\DomainDesk")){
+    if(hints!=null){values[1]=hints.GetValue("SuggestedDomain","").ToString();values[2]=hints.GetValue("SuggestedController","").ToString();}
+   }
+  }
+  string[] labels={"Название сервера   •   обязательно","Домен Active Directory","Контроллер   •   IP-адрес или DNS-имя","Доменная учётная запись","Пароль доменной учётной записи","Резервный DNS для компьютеров   •   IPv4"};
+  var inputs=new TextBox[6];
+  for(int j=0;j<inputs.Length;j++){
+   int y=54+j*52;
+   fields.Controls.Add(new Label{Left=23,Top=y,BackColor=Color.White,Font=strong,ForeColor=ink,Text=labels[j],AutoSize=true});
+   inputs[j]=new TextBox{Left=25,Top=y+23,Width=420,Text=values[j],UseSystemPasswordChar=j==4,Font=normal,ForeColor=ink,BorderStyle=BorderStyle.FixedSingle};
+   fields.Controls.Add(inputs[j]);
+  }
+  TextBox alias=inputs[0],d=inputs[1],dc=inputs[2],u=inputs[3],p=inputs[4],ns=inputs[5];
+  alias.MaxLength=48;
+  var mode=new CheckBox{Left=24,Top=373,BackColor=Color.White,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
+  var save=Btn("Проверить и сохранить",232,delegate{});save.Location=new Point(24,418);save.BackColor=aqua;
+  var message=new Label{Left=24,Top=465,Width=480,Height=68,Font=normal,BackColor=Color.White,ForeColor=blue,Text=fresh?"Введите данные подключения.":"Для сохранения введите доменный пароль повторно."};
+  var test=Btn("Проверить сеть",177,async delegate{
+   Require(Grant.Settings);
+   string name=d.Text.Trim().TrimEnd('.'),address=dc.Text.Trim().TrimEnd('.');
+   if(!Host(name)||(address!=""&&!Host(address))){message.Text="Проверьте адреса.";return;}
+   tabs.Enabled=false;message.Text="Проверка TCP 389…";
+   try{var server=await Task.Run(()=>Probe(name,address));message.Text="Доступен TCP 389 на "+server+". Авторизация не проверялась.";}
+   catch(Exception ex){message.Text=ex.Message;Failure("Ошибка проверки сети",ex.Message);}
+   finally{tabs.Enabled=true;}
+  });
+  test.Location=new Point(270,418);test.BackColor=lav;
+  fields.Controls.AddRange(new Control[]{mode,save,test,message});
+  Action size=delegate{
+   int width=Math.Max(775,form.ClientSize.Width-4),left=Math.Min(375,(int)(width*.333));
+   int margin=left+22,height=Math.Max(533,Math.Min(685,form.ClientSize.Height-98));
+   var pos=form.AutoScrollPosition;
+   card.SetBounds(pos.X,pos.Y+86,left,height);
+   fields.SetBounds(pos.X+margin,pos.Y+86,width-margin,height);
+   foreach(var field in inputs)field.Width=fields.Width-56;
+   message.Width=fields.Width-55;
+  };
+  form.SizeChanged+=delegate{size();};size();alias.Focus();
+  save.Click+=async delegate{
+   Require(Grant.Settings);
+   if(String.IsNullOrWhiteSpace(alias.Text)){message.Text="Введите название сервера.";alias.Focus();return;}
+   if(servers.Where((s,i)=>i!=editIndex).Any(s=>String.Equals(s.Name,alias.Text.Trim(),StringComparison.OrdinalIgnoreCase))){message.Text="Выберите уникальное название сервера.";return;}
+   string newD=d.Text.Trim().TrimEnd('.'),newC=dc.Text.Trim().TrimEnd('.'),newU=u.Text.Trim();
+   if(!Host(newD)||(newC!=""&&!Host(newC))||!System.Text.RegularExpressions.Regex.IsMatch(newU,@"^(?:[^\s\\@]+\\[^\s\\@]+|[^\s\\@]+@[^\s\\@]+)$")||p.TextLength==0){
+    message.Text="Проверьте имя сервера, полное имя учётной записи и пароль.";return;
+   }
+   System.Net.IPAddress nsAddress;
+   if(ns.Text.Trim()!=""&&(!System.Net.IPAddress.TryParse(ns.Text.Trim(),out nsAddress)||nsAddress.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)){
+    message.Text="Проверьте IPv4-адрес резервного DNS.";return;
+   }
+   int index=editIndex;
+   if(index<0||index>=Limit)return;
+   string key=newC==""?newD:newC;
+   if(servers.Where((s,i)=>i!=index).Any(s=>String.Equals(s.Address==""?s.Domain:s.Address,key,StringComparison.OrdinalIgnoreCase))){
+    message.Text="Этот контроллер уже есть в списке.";return;
+   }
+   var candidate=new Server{Title=alias.Text.Trim(),Domain=newD,Address=newC,Login=newU,Password=p.Text,Dns=ns.Text.Trim(),Silent=mode.Checked};
+   var old=Server.Current();string ep=endpoint;
+   tabs.Enabled=false;message.Text="Проверка подключения…";
+   try{
+    candidate.Apply();
+    try{await Task.Run(()=>Check());}finally{old.Apply();endpoint=ep;}
+    var next=new List<Server>(servers);
+    if(index==servers.Count)next.Add(candidate);else next[index]=candidate;
+    Commit(next,index);
+   }catch(Exception ex){
+    message.Text="Настройки не сохранены. "+ex.Message;Failure("Ошибка настройки",candidate.Label+" • "+ex.Message);return;
+   }finally{tabs.Enabled=true;}
+   ShowServerList();
+   await ChangedServer();
+   Record("Настройка домена",localName+" • "+candidate.Label+" • "+user);
+  };
+}
+}
+

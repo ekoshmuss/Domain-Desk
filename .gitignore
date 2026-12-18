@@ -1,0 +1,9 @@
+# Only source, build scripts, documentation and release automation belong in Git.
+*
+!/*.cs
+!/*.ps1
+!/README.md
+!/.gitignore
+!/.github/
+!/.github/workflows/
+!/.github/workflows/release.yml

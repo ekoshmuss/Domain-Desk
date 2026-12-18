@@ -1,0 +1,120 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+partial class Desk {
+ [DataContract] class Release {
+  [DataMember(Name="tag_name")] public string Tag {get;set;}
+  [DataMember(Name="assets")] public Package[] Files {get;set;}
+  [DataMember(Name="prerelease")] public bool Preview {get;set;}
+  [DataMember(Name="draft")] public bool Draft {get;set;}
+  public Version Number;
+ }
+ [DataContract] class Package {
+  [DataMember(Name="name")] public string Name {get;set;}
+  [DataMember(Name="browser_download_url")] public string Url {get;set;}
+  [DataMember(Name="size")] public long Size {get;set;}
+ }
+ const string Installer="DomainDesk-Setup.exe";
+ static byte[] ReadGithub(string url,int limit){
+  var req=(HttpWebRequest)WebRequest.Create(url);
+  req.UserAgent="DomainDesk/"+BuildInfo.Version;
+  req.Timeout=30000;req.ReadWriteTimeout=30000;
+  req.Headers[HttpRequestHeader.CacheControl]="no-cache";
+  using(var res=(HttpWebResponse)req.GetResponse()){
+   var uri=res.ResponseUri;
+   if(uri.Scheme!="https"||!(uri.Host=="api.github.com"||uri.Host=="github.com"||uri.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase)))throw new InvalidDataException("Недопустимый адрес загрузки.");
+   using(var input=res.GetResponseStream())
+   using(var output=new MemoryStream()){
+    byte[] buffer=new byte[16384];int n;
+    while((n=input.Read(buffer,0,buffer.Length))>0){
+     if(output.Length+n>limit)throw new InvalidDataException("Слишком большой файл.");
+     output.Write(buffer,0,n);
+    }
+    return output.ToArray();
+   }
+  }
+ }
+ static Release ParseRelease(byte[] json){
+  using(var stream=new MemoryStream(json)){
+   var r=(Release)new DataContractJsonSerializer(typeof(Release)).ReadObject(stream);
+   if(r==null||r.Draft||r.Preview||r.Tag==null||!r.Tag.StartsWith("v")||!Version.TryParse(r.Tag.Substring(1),out r.Number)||r.Number.Build<0||r.Number.Revision>=0||r.Tag!="v"+r.Number)
+    throw new InvalidDataException("Не удалось определить версию выпуска.");
+   return r;
+  }
+ }
+ static Release Latest(){
+  return ParseRelease(ReadGithub("https://api.github.com/repos/"+BuildInfo.Repository+"/releases/latest",1048576));
+ }
+ static byte[] Asset(Release r,string name,int limit){
+  string url="https://github.com/"+BuildInfo.Repository+"/releases/download/"+r.Tag+"/"+name;
+  var item=(r.Files??new Package[0]).SingleOrDefault(a=>a.Name==name&&a.Url==url);
+  if(item==null||item.Size<=0||item.Size>limit)throw new InvalidDataException("В выпуске отсутствует корректный файл "+name);
+  var data=ReadGithub(url,limit);
+  if(data.Length!=item.Size)throw new InvalidDataException("Файл получен не полностью.");
+  return data;
+ }
+ static bool VerifyPackage(Release r,byte[] data,byte[] sig){
+  using(var rsa=new RSACryptoServiceProvider(new CspParameters(24){Flags=CspProviderFlags.CreateEphemeralKey})){
+   rsa.FromXmlString(BuildInfo.PublicKey);
+   var payload=Encoding.ASCII.GetBytes(r.Tag+"\n").Concat(data).ToArray();
+   return rsa.VerifyData(payload,CryptoConfig.MapNameToOID("SHA256"),sig);
+  }
+ }
+ static byte[] GetUpdate(Release r){
+  var sig=Asset(r,Installer+".sig",1024);
+  var data=Asset(r,Installer,16777216);
+  if(!VerifyPackage(r,data,sig))throw new InvalidDataException("Подпись обновления недействительна. Установка отменена.");
+  return data;
+ }
+ static Form Offer(string version){
+  var f=new Form{Text="Обновление DomainDesk",StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,BackColor=paper,ClientSize=new Size(455,218)};
+  f.Controls.Add(new Label{Text="Доступна новая версия",Font=big,AutoSize=true,Left=23,Top=20,ForeColor=blue});
+  f.Controls.Add(new Label{Text="Текущая версия    "+BuildInfo.Version+"\nДоступная версия    "+version,Font=normal,Left=27,Top=73,AutoSize=true,ForeColor=ink});
+  var ok=Btn("Обновить",155,delegate{f.DialogResult=DialogResult.OK;});
+  var cancel=Btn("Отмена",125,delegate{f.DialogResult=DialogResult.Cancel;});
+  ok.Location=new Point(27,151);cancel.Location=new Point(197,151);cancel.BackColor=lav;
+  f.Controls.AddRange(new Control[]{ok,cancel});f.CancelButton=cancel;f.AcceptButton=ok;return f;
+ }
+ void AboutPage(){
+  var page=new Sheet("О приложении"){Tag=8,BackColor=paper};
+  tabs.Add(page);
+  page.Controls.Add(new Label{Text="О ПРИЛОЖЕНИИ",Font=big,AutoSize=true,Left=0,Top=26,ForeColor=blue});
+  var card=new Panel{BackColor=Color.White,Left=4,Top=92,Width=680,Height=286};
+  page.Controls.Add(card);
+  card.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version,Font=big,Left=26,Top=22,ForeColor=blue,AutoSize=true});
+  card.Controls.Add(new Label{Text="Управление компьютерами Active Directory, подключение по RDP,\nмониторинг контроллеров домена и журнал действий.",Font=normal,Left=30,Top=80,ForeColor=ink,AutoSize=true});
+  var msg=new Label{Text="Обновления через GitHub без входа в аккаунт.",Font=normal,Left=30,Top=210,ForeColor=ink,Width=626,Height=70};
+  var check=Btn("Проверить обновление",240,delegate{});
+  check.Location=new Point(30,147);check.BackColor=aqua;
+  card.Controls.AddRange(new Control[]{check,msg});
+  check.Click+=async delegate{
+   check.Enabled=false;
+   try{
+    msg.Text="Проверяем последнюю версию…";
+    var r=await Task.Run(()=>Latest());
+    if(page.IsDisposed)return;
+    if(r.Number<=new Version(BuildInfo.Version)){msg.Text="Установлена актуальная версия "+BuildInfo.Version+".";return;}
+    msg.Text="Доступна версия "+r.Number+".";
+    using(var dialog=Offer(r.Number.ToString()))if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+    msg.Text="Загружаем установщик и проверяем подпись…";
+    var bytes=await Task.Run(()=>GetUpdate(r));
+    if(page.IsDisposed)return;
+    using(var save=new SaveFileDialog{Title="Сохранить проверенное обновление",FileName="DomainDesk-Setup-"+r.Number+".exe",Filter="Установщик Windows (*.exe)|*.exe"}){
+     if(save.ShowDialog(this)!=DialogResult.OK){msg.Text="Сохранение отменено.";return;}
+     File.WriteAllBytes(save.FileName,bytes);
+     msg.Text="Подпись проверена. Закройте DomainDesk и запустите установщик.\n"+save.FileName;
+    }
+   }catch(Exception ex){if(!page.IsDisposed)msg.Text="Ошибка обновления. "+ex.Message;}
+   finally{if(!check.IsDisposed)check.Enabled=true;}
+  };
+ }
+}
+

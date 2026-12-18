@@ -1,0 +1,176 @@
+using System;
+using System.IO;
+using System.Security.Cryptography;
+partial class Desk {
+ public static void Test(){
+  config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
+  try{
+   if(MagicPacket("00:11:22:33:44:55").Length!=102)throw new Exception("MAC");
+   var testHost="test-"+Guid.NewGuid().ToString("N")+".invalid";
+   try{
+    if(NormalizeMac("FF:FF:FF:FF:FF:FF")!=""||NormalizeMac("00-00-00-00-00-00")!=""||NormalizeMac("invalid")!="")throw new Exception("Invalid MAC accepted");
+    var local=System.Net.IPAddress.Parse("192.0.2.10");
+    var mask4=System.Net.IPAddress.Parse("255.255.255.0");
+    if(!SameLan(local,mask4,System.Net.IPAddress.Parse("192.0.2.40"))||SameLan(local,mask4,System.Net.IPAddress.Parse("192.0.2.255"))||SameLan(local,mask4,System.Net.IPAddress.Parse("192.0.3.40"))||SameLan(local,mask4,local))throw new Exception("Subnet validation");
+    RememberAuto(testHost,"02:11:22:33:44:55");
+    if(KnownMac(testHost.ToUpperInvariant())!="02-11-22-33-44-55")throw new Exception("Auto save");
+    RememberAuto(testHost,"");
+    if(KnownMac(testHost)!="02-11-22-33-44-55")throw new Exception("Offline MAC lost");
+    Remember(testHost,"02:00:00:00:00:11");RememberAuto(testHost,"02:11:22:33:44:66");
+    if(KnownMac(testHost)!="02-00-00-00-00-11")throw new Exception("Manual priority");
+    Microsoft.Win32.Registry.SetValue(MacKey(testHost),"MAC","");
+    if(KnownMac(testHost)!="02-11-22-33-44-66"||MagicPacket(KnownMac(testHost))[101]!=0x66)throw new Exception("Wake address");
+    Console.WriteLine("MAC cache, manual override, offline reuse, subnet and packet validation OK");
+   }finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(@"Software\DomainDesk\Wake\"+testHost,false);}
+   Func<int> unexpectedDialog=delegate{throw new Exception("Unexpected session dialog");};
+   if(SelectSession(1,unexpectedDialog)!=0)throw new Exception("Single session");
+   if(SelectSession(2,()=>1)!=1||SelectSession(3,()=>-1)!=-1)throw new Exception("Session picker");
+   try{SelectSession(0,unexpectedDialog);throw new Exception("Missing session accepted");}catch(InvalidOperationException){}
+   Console.WriteLine("Single session without prompt, multi-session selection, cancel, no sessions OK");
+   bool badAddress=false;
+   try{ValidateIP(new Nic{IP="192.0.2.42",Mask="255.255.255.0",Gateway="192.0.3.1"});}catch(Exception){badAddress=true;}
+   if(!badAddress)throw new Exception("Wrong gateway accepted");
+   ValidateIP(new Nic{IP="192.0.2.42",Mask="255.255.255.0",Gateway="192.0.2.1"});
+   Register("operator","local-test");
+   current.Rights=(Grant)8191;Save(false);
+   var data=File.ReadAllBytes(config);
+   try{Unlock(data,"wrong","local-test");throw new Exception();}catch(CryptographicException){}
+   try{Unlock(data,"operator","wrong");throw new Exception();}catch(CryptographicException){}
+   Unlock(data,"operator","local-test");
+   if(!Can(Grant.Execute)||!ShowTab(Grant.Monitor))throw new Exception("Admin migration");
+   using(var f=new Desk(true)){var handle=f.tabs.Handle;Console.WriteLine(f.tabs.SelectedIndex);
+    if(f.tabs.TabCount!=9||f.tabs.SelectedIndex!=7||domain!=""||secret!="")throw new Exception();
+    f.RefreshAD().GetAwaiter().GetResult();
+   }
+   workstationDns="192.0.2.2";controller="192.0.2.1";domain="corp.local";user=@"CORP\operator";secret="test-only";silent=true;
+   Save(false);secret=null;Unlock(File.ReadAllBytes(config),"operator","local-test");
+   if(workstationDns!="192.0.2.2"||controller!="192.0.2.1"||Locate(domain,controller)!=controller||secret!="test-only"||!silent||!Host(domain)||Host("bad /control"))throw new Exception();
+   if(!Can(Grant.Execute)||!ShowTab(Grant.Monitor))throw new Exception("Admin migration");
+   using(var f=new Desk(true)){var handle=f.tabs.Handle;Console.WriteLine(f.tabs.SelectedIndex);if(f.tabs.SelectedIndex!=0)throw new Exception();}
+   using(var m=new MemoryStream()){
+    using(var w=new BinaryWriter(m)){w.Write(domain);w.Write(user);w.Write(secret);w.Write(silent);}
+    var blob=ProtectedData.Protect(m.ToArray(),Key("local-test",sessionSalt),DataProtectionScope.CurrentUser);
+    byte[] old=new byte[16+blob.Length];sessionSalt.CopyTo(old,0);blob.CopyTo(old,16);
+    Unlock(old,"newlogin","local-test",true);
+    Save(false);Unlock(File.ReadAllBytes(config),"newlogin","local-test");
+    if(secret!="test-only"||localName!="newlogin")throw new Exception();
+   }
+   if(!DescribeConnectionError(new System.ComponentModel.Win32Exception(1722),"pc").Contains("1722")||ResolveTarget("localhost","")!="localhost")throw new Exception();
+   if(servers.Count!=1||active!=0)throw new Exception("Migration");
+   var next=new System.Collections.Generic.List<Server>(servers);
+   for(int i=1;i<5;i++)next.Add(new Server{Domain="corp.local",Title="Branch "+i,Address="dc"+i+".corp.local",Login="operator"+i,Password="dummy"+i,Dns="",Silent=false});
+   Commit(next,3);
+   Unlock(File.ReadAllBytes(config),"newlogin","local-test");
+   if(servers[3].Name!="Branch 3"||active!=3||servers.Count!=5||controller!="dc3.corp.local"||secret!="dummy3")throw new Exception("Profile restore");
+   var six=new System.Collections.Generic.List<Server>(servers);six.Add(Server.Current());
+   bool rejected=false;try{Commit(six,5);}catch(Exception){rejected=true;}
+   if(!rejected||servers.Count!=5)throw new Exception("Limit");
+   Commit(servers,0);
+   if(secret!="test-only"||controller!=""||domain!="corp.local")throw new Exception("Switch");
+   using(var f=new Desk(true)){
+    var handle=f.tabs.Handle;
+    f.ShowServerList();
+    int rows=0;
+    foreach(System.Windows.Forms.Control control in f.serverList.Controls)if(control is ServerLine)rows++;
+    if(rows!=5||f.fullEditor!=null)throw new Exception("Compact profiles");
+    f.OpenEditor(1);
+    if(f.fullEditor==null||f.editIndex!=1)throw new Exception("Edit server");
+    f.ShowServerList();
+    if(f.fullEditor!=null||f.editIndex!=-1)throw new Exception("Close editor");
+    var latest=ParseRelease(System.Text.Encoding.UTF8.GetBytes("{\"tag_name\":\"v2.0.1\"}"));
+    if(latest.Number!=new Version(2,0,1))throw new Exception("Release version");
+    using(var offer=Offer("2.0.1"))if(offer.CancelButton==null||offer.AcceptButton==null)throw new Exception("Release prompt");
+    f.Health(true);if(!f.indicator.Text.Contains("Сервер доступен"))throw new Exception("Green");
+    f.Health(false);if(!f.indicator.Text.Contains("Сервер недоступен"))throw new Exception("Red");
+    var row=MachineRow("WORK-01","work-01.example.test","515");
+    f.machines.Add(row);f.stateCache[row[1]]=new MachineInfo{Address="192.0.2.15",Network="В сети",Session=new SessionInfo().Summary};
+    f.renders[0]();
+    var line=f.machineLists[0].Items[0];
+    if(line.SubItems.Count!=6||line.SubItems[0].Text!="WORK-01"||line.SubItems[1].Text!=row[1]||line.SubItems[2].Text!="192.0.2.15"||line.SubItems[4].Text!="Вход не выполнен"||line.SubItems[5].Text!="Компьютер")throw new Exception("Computer columns");
+    var noReply=new MachineInfo();NoReply(noReply,null);
+    if(noReply.Session!="Неизвестно"||noReply.Network!="Нет ответа")throw new Exception("False sleep");
+    NoReply(noReply,DateTime.Now);
+    if(noReply.Session!="Сон по журналу")throw new Exception("Sleep");
+    var snapshot=new SessionInfo();
+    snapshot.Add(5,"RDP-Tcp#0",4,"offline");
+    if(snapshot.Summary!="Сеанс отключён")throw new Exception("Disconnected");
+    snapshot.Add(7,"RDP-Tcp#1",0,"remote");
+    if(snapshot.Summary!="remote")throw new Exception("Remote");
+    snapshot.Add(8,"Console",0,"local-user");
+    snapshot.Add(9,"Console",0,"");
+    var sample=new MachineInfo{Network="В сети"};
+    sample.SetSession(snapshot);f.stateCache[row[1]]=sample;f.renders[0]();
+    if(f.machineLists[0].Items[0].SubItems[4].Text!="local-user  +1"||!f.MatchesStatus(row[1],"REMOTE")||f.MatchesStatus(row[1],"offline"))throw new Exception("Login rendering");
+    if(SessionError(new System.ComponentModel.Win32Exception(5))!="Нет доступа"||SessionError(new System.ComponentModel.Win32Exception(1722))!="RPC недоступен")throw new Exception("Diagnostics");
+    Console.WriteLine("Login display, console priority, search and errors OK");
+    if(Environment.GetEnvironmentVariable("DESK_LAYOUT")=="1"){
+     f.StartPosition=System.Windows.Forms.FormStartPosition.Manual;f.Location=new System.Drawing.Point(-6000,-6000);f.ShowInTaskbar=false;f.Opacity=0;f.Show();f.PerformLayout();
+     foreach(int index in new[]{0,4,5}){
+      f.Width=index==0?1000:1190;f.tabs.SelectedIndex=index;System.Windows.Forms.Application.DoEvents();f.tabs.SelectedTab.CreateControl();f.tabs.SelectedTab.PerformLayout();
+      using(var bmp=new System.Drawing.Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new System.Drawing.Rectangle(0,0,f.Width,f.Height));bmp.Save("layout"+index+".png");}
+     }
+    }
+   }
+   using(var oldProfile=new MemoryStream()){
+    using(var w=new BinaryWriter(oldProfile)){
+     w.Write(domain);w.Write(user);w.Write(secret);w.Write(silent);w.Write(localName);w.Write(controller);w.Write(workstationDns);WriteServers(w);
+    }
+    var salt=RandomBytes(16);var encrypted=ProtectedData.Protect(oldProfile.ToArray(),Key("local-test",salt),DataProtectionScope.CurrentUser);
+    var previous=new byte[16+encrypted.Length];salt.CopyTo(previous,0);encrypted.CopyTo(previous,16);
+    File.WriteAllBytes(config,previous);
+    Unlock(previous,"newlogin","local-test");
+    if(!Can(Grant.Admin)||servers.Count!=5||servers[3].Password!="dummy3")throw new Exception("0.5 upgrade");
+   }
+   ChangeAccounts(null,NewOperator("reader","read-test",Grant.View|Grant.Consent));
+   ChangeAccounts(null,NewOperator("manager","manage-test",Grant.Control|Grant.Settings));
+   var image=File.ReadAllBytes(config);
+   try{Unlock(image,"reader","manage-test");throw new Exception("Wrong operator password");}catch(CryptographicException){}
+   Unlock(image,"reader","read-test");
+   if(Can(Grant.Admin)||Can(Grant.Settings)||Can(Grant.Control)||WithoutConsent||!WithConsent)throw new Exception("Reader access");
+   try{ChangeAccounts(null,current);throw new Exception("User creation allowed");}catch(UnauthorizedAccessException){}
+   try{Commit(new System.Collections.Generic.List<Server>(),-1);throw new Exception("Settings allowed");}catch(UnauthorizedAccessException){}
+   using(var f=new Desk(true))using(var menu=f.ConnectionMenu("host")){
+    if(f.tabs.TabCount!=4||menu.Items.Length!=2||!menu.Items[0].Enabled||menu.Items[1].Enabled)throw new Exception("Reader menu");
+    try{f.Connect("host",false).GetAwaiter().GetResult();throw new Exception("Control allowed");}catch(UnauthorizedAccessException){}
+   }
+   var original=current.Rights;
+   for(int mask=0;mask<512;mask++){
+    current.Rights=Grant.CustomTabs|(Grant)((mask&63)<<6)|(Grant)((mask&448)<<7);
+    using(var window=new Desk(true)){
+     int i=0;
+     foreach(int j in new[]{0,1,2,3,6,4,7,5,8})if((mask&(1<<j))!=0){
+      if((int)window.tabs.TabPages[i].Tag!=j)throw new Exception("Index "+mask);
+      window.tabs.SelectedIndex=i++;window.RenderCurrent();
+     }
+     if(window.tabs.TabCount!=i||EditSettings||Can(Grant.Admin))throw new Exception("Visibility "+mask);
+    }
+   }
+   current.Rights=original;
+   using(var dialog=new ActionWindow("example.test",true))if(dialog.Items.Length!=4||dialog.Items[0].Enabled)throw new Exception("Command rights");
+   Console.WriteLine("All 512 tab combinations and computer states OK");
+   Unlock(image,"manager","manage-test");
+   using(var f=new Desk(true))using(var menu=f.ConnectionMenu("host")){
+    if(f.tabs.TabCount!=5||f.tabs.TabPages[4].Text!="Настройки"||menu.Items[0].Enabled||!menu.Items[1].Enabled)throw new Exception("Manager menu");
+    try{f.Connect("host",true).GetAwaiter().GetResult();throw new Exception("View allowed");}catch(UnauthorizedAccessException){}
+   }
+   Unlock(image,"newlogin","local-test");
+   ChangeAccounts(accounts[1],NewOperator("reader","changed-test",Grant.View|Grant.Unattended|Grant.CustomTabs|Grant.Favorites));
+   Unlock(File.ReadAllBytes(config),"reader","changed-test");
+   if(!ShowTab(Grant.Favorites)||ShowTab(Grant.Home)||ShowTab(Grant.ConfigTab))throw new Exception("Saved tabs");
+   if(!WithoutConsent||WithConsent)throw new Exception("Consent permissions");
+   silent=false;if(ViewAvailable)throw new Exception("Server restriction");
+   Unlock(File.ReadAllBytes(config),"newlogin","local-test");
+   ChangeAccounts(accounts[1],null);
+   try{Unlock(File.ReadAllBytes(config),"reader","changed-test");throw new Exception("Removed user");}catch(CryptographicException){}
+   Console.WriteLine("Operator login, passwords, roles, menus, settings, consent restrictions and removal OK");
+   Commit(new System.Collections.Generic.List<Server>(),-1);
+   Unlock(File.ReadAllBytes(config),"newlogin","local-test");
+   if(active!=-1||domain!=""||servers.Count!=0)throw new Exception("Removal");
+   Console.WriteLine("Five profiles, limit, switching, deletion, indicator OK");
+   Console.WriteLine("Registration, login rejection, offline settings, profile update, migration OK");
+  }finally{File.Delete(config);}
+ }
+}
+class Tests{[STAThread]static void Main(){Desk.Test();}}
+
+

@@ -1,0 +1,276 @@
+﻿using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Linq;
+using System.Management;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.NetworkInformation;
+using System.Collections.Generic;
+using System.Windows.Forms;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+partial class Desk {
+ static readonly string[] operations={"Выключить компьютер","Перезагрузить компьютер","Сменить IP-адрес","Включить компьютер"};
+ class ActionWindow:Form{
+  public int Choice=-1;
+  public Button[] Items;
+  string host;
+  bool commands;
+  public ActionWindow(string name,bool cmd){
+   host=name;commands=cmd;Font=normal;BackColor=paper;DoubleBuffered=true;KeyPreview=true;
+   FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;
+   ClientSize=new Size(536,cmd?298:202);Text=cmd?"Команды":"Подключение";
+   string[] names=cmd?operations:new[]{"Просмотр","Управление RDP"};
+   Items=new Button[names.Length];
+   for(int j=0;j<names.Length;j++){
+    int k=j;
+    var b=Btn(names[j],237,delegate{Choice=k;Close();});
+    b.SetBounds(24+(j%2)*251,122+j/2*60,237,47);
+    b.BackColor=cmd?new[]{coral,lav,blue,aqua}[j]:j==0?aqua:blue;
+    b.Enabled=cmd?Can(Grant.Execute):j==0?ViewAvailable:Can(Grant.Control);
+    Items[j]=b;Controls.Add(b);
+   }
+   if(cmd&&Can(Grant.Execute)){
+    var edit=Btn("MAC-адрес",124,delegate{Choice=4;Close();});
+    edit.SetBounds(387,243,125,33);edit.BackColor=lav;Controls.Add(edit);
+   }
+   var close=Btn("×",31,delegate{Close();});close.SetBounds(493,12,31,31);close.BackColor=lav;Controls.Add(close);
+   KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)Close();};
+   Deactivate+=delegate{if(Visible&&!Disposing&&Choice<0)BeginInvoke(new Action(Close));};
+   using(var path=new GraphicsPath()){
+    path.AddArc(0,0,32,32,180,90);path.AddArc(Width-32,0,32,32,270,90);path.AddArc(Width-32,Height-32,32,32,0,90);path.AddArc(0,Height-32,32,32,90,90);path.CloseFigure();Region=new Region(path);
+   }
+  }
+  protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
+  protected override void OnPaint(PaintEventArgs e){
+   base.OnPaint(e);var g=e.Graphics;Box(g,blue,0,0,Width,56,0);
+   Txt(g,"\uE7F4",symbol,Color.White,20,0,32,56,true);
+   Txt(g,commands?"КОМАНДЫ":"ПОДКЛЮЧЕНИЕ",strong,Color.White,61,0,405,56);
+   Txt(g,host,big,ink,22,60,Width-44,53,true);
+   if(commands&&Can(Grant.Execute)){
+    string mac=KnownMac(host);
+    Txt(g,mac==""?"MAC ещё не определён":"MAC   "+mac+(ReadSaved(host,"MAC")==""?"   •   Авто":"   •   Вручную"),normal,ink,24,242,353,35);
+   }
+  }
+ }
+ ActionWindow ConnectionMenu(string host){return new ActionWindow(host,false);}
+ void ShowActions(string host,bool cmd){
+  if(cmd)Require(Grant.Execute|Grant.Commands);
+  var dialog=new ActionWindow(host,cmd){StartPosition=FormStartPosition.Manual};
+  dialog.Location=PointToScreen(new Point((ClientSize.Width-dialog.Width)/2,(ClientSize.Height-dialog.Height)/2));
+  dialog.FormClosed+=delegate{
+   int action=dialog.Choice;
+   if(action<0||IsDisposed||Disposing)return;
+   BeginInvoke(new Action(async delegate{
+    if(!tabs.Enabled||!machines.Any(r=>r[1]==host))return;
+    if(cmd)await Manage(host,action);else await Connect(host,action==0);
+   }));
+  };
+  dialog.Show(this);
+ }
+ static byte[] MagicPacket(string value){
+  var text=value.Trim().Replace(":","").Replace("-","").ToUpperInvariant();
+  if(text.Length!=12||text.Any(c=>!Uri.IsHexDigit(c)))throw new Exception("Введите MAC-адрес из шести пар символов.");
+  var mac=PhysicalAddress.Parse(text).GetAddressBytes();
+  if((mac[0]&1)!=0||mac.All(b=>b==0))throw new Exception("Неверный MAC-адрес компьютера.");
+  var data=new byte[102];for(int i=0;i<data.Length;i++)data[i]=i<6?(byte)255:mac[i%6];return data;
+ }
+ static string MacKey(string host){return @"HKEY_CURRENT_USER\Software\DomainDesk\Wake\"+host.ToLowerInvariant();}
+
+ static void Remember(string host,string mac){
+  if(!Host(host))return;MagicPacket(mac);Registry.SetValue(MacKey(host),"MAC",NormalizeMac(mac));
+ }
+ static void Wake(string mac){
+  var data=MagicPacket(mac);
+  using(var udp=new UdpClient(AddressFamily.InterNetwork)){udp.EnableBroadcast=true;udp.Send(data,data.Length,new IPEndPoint(IPAddress.Broadcast,9));}
+ }
+ async Task WakeIfSleeping(string host,string target){
+  MachineInfo state;
+  if(!stateCache.TryGetValue(host,out state)){
+   if(KnownMac(host)=="")return;
+   state=await Task.Run(()=>NetworkState(host,workstationDns,null));
+  }
+  if(state.Network=="В сети")return;
+  string mac=KnownMac(host);
+  if(mac==""||!Can(Grant.Execute|Grant.Commands)){
+   if(state.Session=="Сон по журналу")throw new Exception("Для пробуждения нужны право на команды и MAC-адрес. Откройте «Команды» → «Включить компьютер».");
+   return;
+  }
+  if(state.Network!="Нет ответа"&&state.Network!="Не в сети")return;
+  Require(Grant.Execute|Grant.Commands);Record("Пробуждение",host);
+  Wake(mac);status.Text="Пробуждение "+host+"…";
+  for(int i=0;i<15;i++){
+   await Task.Delay(2000);
+   if(IsDisposed)throw new OperationCanceledException();
+   try{using(var ping=new Ping())if((await ping.SendPingAsync(target,700)).Status==IPStatus.Success){await Task.Delay(2500);break;}}catch(PingException){}
+  }
+ }
+ static ManagementScope Remote(Server s,string target,string host){
+  if(!Host(target)||!Host(host))throw new ArgumentException("Неверное имя компьютера.");
+  var options=new ConnectionOptions{Username=s.Login,Password=s.Password,Authentication=AuthenticationLevel.PacketPrivacy,Impersonation=ImpersonationLevel.Impersonate,EnablePrivileges=true,Timeout=TimeSpan.FromSeconds(10)};
+  var scope=new ManagementScope(@"\\"+target+@"\root\cimv2",options);
+  scope.Connect();
+  bool match=false;
+  ReadWmi(scope,"SELECT DNSHostName,Domain FROM Win32_ComputerSystem",r=>match=String.Equals(Convert.ToString(r["DNSHostName"])+"."+Convert.ToString(r["Domain"]),host,StringComparison.OrdinalIgnoreCase));
+  if(!match)throw new Exception("Имя ПК не совпадает с записью AD. Команда отменена.");
+  return scope;
+ }
+ class Nic{
+  public string Path,Mac,IP,Mask,Gateway,Name;
+  public bool Dhcp;
+  public override string ToString(){return Name+" • "+IP+" • "+Mac;}
+ }
+ static List<Nic> Adapters(ManagementScope scope){
+  var nics=new List<Nic>();
+  ReadWmi(scope,"SELECT * FROM Win32_NetworkAdapterConfiguration WHERE IPEnabled=True",r=>{
+   var ips=r["IPAddress"] as string[];var masks=r["IPSubnet"] as string[];
+   if(ips==null||masks==null||r["MACAddress"]==null)return;
+   int i=Array.FindIndex(ips,x=>x.Contains("."));
+   if(i<0||i>=masks.Length)return;
+   var gateways=r["DefaultIPGateway"] as string[];
+   nics.Add(new Nic{Path=r.Path.RelativePath,IP=ips[i],Mask=masks[i],Gateway=gateways==null?"":gateways.FirstOrDefault(x=>x.Contains("."))??"",Mac=r["MACAddress"].ToString(),Name=Convert.ToString(r["Description"]),Dhcp=Convert.ToBoolean(r["DHCPEnabled"])});
+  });
+  return nics;
+ }
+ static uint AddressValue(string s){
+  IPAddress addr;
+  if(!IPAddress.TryParse(s,out addr)||addr.AddressFamily!=AddressFamily.InterNetwork||addr.ToString()!=s)throw new Exception("Проверьте формат IPv4, маски и шлюза.");
+  var b=addr.GetAddressBytes();return ((uint)b[0]<<24)|((uint)b[1]<<16)|((uint)b[2]<<8)|b[3];
+ }
+ static void ValidateIP(Nic settings){
+  if(settings.Dhcp)return;
+  uint a=AddressValue(settings.IP),m=AddressValue(settings.Mask),g=AddressValue(settings.Gateway),wild=~m;
+  if(m==0||wild<3||(wild&(wild+1))!=0)throw new Exception("Некорректная маска подсети.");
+  foreach(uint ip in new[]{a,g})if((ip&m)!=(a&m)||(ip&wild)==0||(ip&wild)==wild||(ip>>24)==127||(ip>>24)>=224||(ip>>24)==0||a==g)throw new Exception("Проверьте адрес и шлюз. Они должны быть разными и находиться в одной подсети.");
+ }
+ static uint Invoke(ManagementObject obj,string method,params object[] args){
+  using(var input=obj.GetMethodParameters(method)){
+   for(int i=0;i<args.Length;i+=2)input[(string)args[i]]=args[i+1];
+   using(var output=obj.InvokeMethod(method,input,new InvokeMethodOptions{Timeout=TimeSpan.FromSeconds(15)})){
+    if(output==null||output["ReturnValue"]==null)throw new Exception("Windows не вернула результат.");
+    uint result=Convert.ToUInt32(output["ReturnValue"]);
+    if(result!=0&&!(result==1&&method!="Win32Shutdown"))throw new Exception(method+" • код Windows "+result);
+    return result;
+   }
+  }
+ }
+ static string UpdateIP(Server server,string host,ManagementScope scope,Nic change){
+  ValidateIP(change);
+  using(var adapter=new ManagementObject(scope,new ManagementPath(change.Path),null)){
+   adapter.Get();
+   if(!String.Equals(Convert.ToString(adapter["MACAddress"]),change.Mac,StringComparison.OrdinalIgnoreCase))throw new Exception("Сетевой адаптер изменился.");
+   if(change.Dhcp){
+    uint code=Invoke(adapter,"EnableDHCP");
+    return code==0?"Windows приняла настройку DHCP. Новый адрес не проверен.":"Для перехода на DHCP нужна перезагрузка.";
+   }
+   if(Invoke(adapter,"EnableStatic","IPAddress",new[]{change.IP},"SubnetMask",new[]{change.Mask})==1)return "Требуется перезагрузка. Установка шлюза не подтверждена.";
+  }
+  System.Threading.Thread.Sleep(1800);
+  var after=Remote(server,change.IP,host);
+  var nic=Adapters(after).FirstOrDefault(n=>n.IP==change.IP&&n.Mac==change.Mac);
+  if(nic==null)throw new Exception("Не удалось подтвердить новый адрес адаптера.");
+  using(var adapter=new ManagementObject(after,new ManagementPath(nic.Path),null)){
+   if(Invoke(adapter,"SetGateways","DefaultIPGateway",new[]{change.Gateway},"GatewayCostMetric",new ushort[]{1})==1)return "Для применения шлюза нужна перезагрузка.";
+  }
+  var verified=Adapters(after).Any(n=>n.Mac==change.Mac&&!n.Dhcp&&n.IP==change.IP&&n.Mask==change.Mask&&n.Gateway==change.Gateway);
+  return verified?"IPv4, маска и шлюз проверены.":"Настройки отправлены. Проверить все параметры не удалось.";
+ }
+ Nic NetworkForm(string host,List<Nic> adapters){
+  if(adapters.Count==0)throw new Exception("Нет доступных сетевых адаптеров IPv4.");
+  using(var f=new Form{Text="Сменить IP-адрес • "+host,ClientSize=new Size(560,410),FormBorderStyle=FormBorderStyle.FixedDialog,Font=normal,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent}){
+   var drop=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Left=25,Top=50,Width=510,DropDownWidth=710};
+   f.Controls.Add(new Label{Text="Сетевой адаптер",AutoSize=true,Left=24,Top=22});
+   var dhcp=new CheckBox{Text="Получать IPv4 автоматически по DHCP",AutoSize=true,Left=25,Top=92};
+   f.Controls.AddRange(new Control[]{drop,dhcp});foreach(var nic in adapters)drop.Items.Add(nic);
+   var fields=new TextBox[3];int top=136;
+   for(int i=0;i<3;i++){
+    f.Controls.Add(new Label{Text=new[]{"IPv4","Маска подсети","Основной шлюз"}[i],Left=24,Top=top+3,AutoSize=true});
+    fields[i]=new TextBox{Left=192,Top=top,Width=341};f.Controls.Add(fields[i]);top+=43;
+   }
+   dhcp.CheckedChanged+=delegate{foreach(var field in fields)field.Enabled=!dhcp.Checked;};
+   drop.SelectedIndexChanged+=delegate{var nic=(Nic)drop.SelectedItem;fields[0].Text=nic.IP;fields[1].Text=nic.Mask;fields[2].Text=nic.Gateway;dhcp.Checked=nic.Dhcp;};
+   drop.SelectedIndex=0;
+   f.Controls.Add(new Label{Text="При смене IP связь может прерваться до установки шлюза. DNS не меняется. Убедитесь, что новый адрес свободен.",Left=24,Top=269,Width=510,Height=59});
+   Nic answer=null;
+   var go=Btn("Продолжить",175,delegate{
+    var nic=(Nic)drop.SelectedItem;
+    var change=new Nic{Mac=nic.Mac,Path=nic.Path,IP=fields[0].Text.Trim(),Mask=fields[1].Text.Trim(),Gateway=fields[2].Text.Trim(),Dhcp=dhcp.Checked};
+    try{ValidateIP(change);}catch(Exception ex){MessageBox.Show(f,ex.Message);return;}
+    answer=change;f.DialogResult=DialogResult.OK;
+   });go.Location=new Point(358,345);f.Controls.Add(go);DialogTheme(f);
+   return f.ShowDialog(this)==DialogResult.OK?answer:null;
+  }
+ }
+ string WakeForm(string host){
+  using(var f=new Form{Text="Wake-on-LAN • "+host,Font=normal,ClientSize=new Size(490,291),MaximizeBox=false,MinimizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent}){
+   var mac=new TextBox{Left=24,Top=55,Width=440,Text=KnownMac(host)};
+   var go=Btn("Включить компьютер",225,delegate{
+    try{MagicPacket(mac.Text);f.DialogResult=DialogResult.OK;}catch(Exception ex){MessageBox.Show(f,ex.Message);}
+   });go.Location=new Point(238,175);
+   var remember=Btn("Сохранить MAC",191,delegate{
+    try{MagicPacket(mac.Text);Require(Grant.Execute|Grant.Commands);Remember(host,mac.Text.Trim());status.Text="MAC-адрес сохранён • "+host;f.DialogResult=DialogResult.Cancel;}
+    catch(Exception ex){MessageBox.Show(f,ex.Message);}
+   });remember.Location=new Point(24,175);remember.BackColor=lav;
+   var automatic=Btn("Использовать автоматическое определение",439,delegate{
+    Require(Grant.Execute|Grant.Commands);
+    Registry.SetValue(MacKey(host),"MAC","");
+    status.Text="Автоматическое определение MAC • "+host;
+    f.DialogResult=DialogResult.Cancel;
+   });
+   automatic.Location=new Point(24,226);automatic.BackColor=blue;
+   automatic.Enabled=ReadSaved(host,"MAC")!="";
+   f.Controls.AddRange(new Control[]{mac,go,remember,automatic,new Label{Text="MAC-адрес • 00-11-22-33-44-55",Left=24,Top=25,AutoSize=true},new Label{Text="MAC сохранится для пробуждения этого ПК. Нужны поддержка Wake-on-LAN и доступ к той же локальной сети.",Left=24,Top=100,Width=443,Height=66}});
+   DialogTheme(f);return f.ShowDialog(this)==DialogResult.OK?mac.Text.Trim():null;
+  }
+ }
+ async Task Manage(string host,int action){
+  Require(Grant.Execute|Grant.Commands);
+  if(!Host(host)||!machines.Any(r=>r[1]==host)||active<0)return;
+  var server=servers[active];string operation=operations[action==4?3:action];bool sent=false;
+  tabs.Enabled=false;
+  try{
+   string outcome="";
+   if(action==3||action==4){
+    string mac=KnownMac(host);
+    if(action==4||mac==""){
+     mac=WakeForm(host);if(mac==null)return;
+     if(NormalizeMac(mac)!=KnownMac(host))Remember(host,mac);
+    }
+    Require(Grant.Execute|Grant.Commands);Record(operation,host);
+    Wake(mac);outcome="Пакет Wake-on-LAN отправлен. Включение не подтверждено.";
+   }else{
+    status.Text="Проверка компьютера "+host+"…";
+    var target=await Task.Run(()=>ResolveTarget(host,server.Dns));
+    var scope=await Task.Run(()=>Remote(server,target,host));
+    Nic change=null;
+    string prompt=operation+"?\r\n\r\n"+host+"   /   "+target;
+    if(action==2){
+     var adapters=await Task.Run(()=>Adapters(scope));
+     change=NetworkForm(host,adapters);if(change==null)return;
+     prompt+="\r\n"+change.Mac+"\r\n"+(change.Dhcp?"DHCP":change.IP+"   "+change.Mask+"   "+change.Gateway)+"\r\nСвязь с этим ПК может прерваться.";
+    }else prompt+="\r\nАктивные пользователи могут потерять несохранённые изменения.";
+    if(MessageBox.Show(this,prompt,"Подтверждение команды",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="Отменено";return;}
+    Require(Grant.Execute|Grant.Commands);Record("Запрос • "+operation,host);sent=true;
+    if(action==2){
+     RememberAuto(host,change.Mac);outcome=await Task.Run(()=>UpdateIP(server,host,scope,change));
+    }else{
+     outcome=await Task.Run(()=>{
+      bool accepted=false;
+      try{var adapters=Adapters(scope);if(adapters.Count==1)RememberAuto(host,adapters[0].Mac);}catch(Exception){}
+      ReadWmi(scope,"SELECT * FROM Win32_OperatingSystem",r=>{Invoke(r,"Win32Shutdown","Flags",action==0?1:2,"Reserved",0);accepted=true;});
+      if(!accepted)throw new Exception("ОС не ответила.");
+      return "Windows приняла команду.";
+     });
+    }
+   }
+   stateCache.Remove(host);Record(operation,host+" • "+outcome);status.Text=host+" • "+outcome;
+   MessageBox.Show(this,outcome,operation+" • "+host);
+  }catch(Exception ex){Failure(operation,host+" • "+(sent?"Результат не подтверждён. ":"")+ex.Message);}
+  finally{tabs.Enabled=true;}
+ }
+}
+
+
+

@@ -1,0 +1,162 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Windows.Forms;
+using System.Linq;
+partial class Desk {
+ static readonly Color paper=Color.FromArgb(245,243,254),ink=Color.FromArgb(73,63,134),lav=Color.FromArgb(154,137,230),aqua=Color.FromArgb(17,193,189),mint=Color.FromArgb(103,205,123),coral=Color.FromArgb(247,107,100),pale=Color.FromArgb(233,229,251);
+ static readonly Font mini=new Font("Segoe UI",8.5f),normal=new Font("Segoe UI",9.5f),strong=new Font("Segoe UI",9,FontStyle.Bold),big=new Font("Segoe UI",16,FontStyle.Bold),symbol=new Font("Segoe MDL2 Assets",13),smallIcon=new Font("Segoe MDL2 Assets",10);
+ static void Box(Graphics g,Color c,int x,int y,int w,int h,int r){
+  if(w<=0||h<=0)return;
+  using(var brush=new SolidBrush(c)){
+   int d=Math.Min(2*r,Math.Min(w,h));
+   if(d<2){g.FillRectangle(brush,x,y,w,h);return;}
+   using(var path=new GraphicsPath()){
+    path.AddArc(x,y,d,d,180,90);path.AddArc(x+w-d,y,d,d,270,90);path.AddArc(x+w-d,y+h-d,d,d,0,90);path.AddArc(x,y+h-d,d,d,90,90);path.CloseFigure();
+    g.SmoothingMode=SmoothingMode.AntiAlias;g.FillPath(brush,path);
+   }
+  }
+ }
+ static void Txt(Graphics g,string text,Font font,Color color,int x,int y,int width,int height,bool center=false){
+  if(width<1)return;
+  TextRenderer.DrawText(g,text,font,new Rectangle(x,y,width,height),color,TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|(center?TextFormatFlags.HorizontalCenter:0));
+ }
+ class SoftButton:Button {
+  public bool Circle;public string Glyph;
+  bool hover;
+  public SoftButton(){DoubleBuffered=true;}
+  protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
+  protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=e.Graphics;g.Clear(Parent==null?paper:Parent.BackColor);
+   Color c=!Enabled?pale:hover?ControlPaint.Dark(BackColor,0.08f):BackColor;
+   Box(g,c,0,0,Width-1,Height-1,Circle?Height/2:10);
+   Txt(g,Glyph??Text,Glyph==null?strong:symbol,Enabled?ForeColor:Color.FromArgb(145,134,182),4,0,Width-8,Height,true);
+   if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(6,6,Width-12,Height-12));
+  }
+ }
+ class Sheet:Panel {
+  public Sheet(string title){Text=title;Dock=DockStyle.Fill;DoubleBuffered=true;}
+ }
+ class Deck:Panel{
+  public List<Sheet> TabPages=new List<Sheet>();
+  public event EventHandler SelectedIndexChanged;
+  public int TabCount{get{return TabPages.Count;}}
+  int selected=-1;
+  public int SelectedIndex{get{return selected;}set{
+   if(value==selected||value<0||value>=TabCount)return;
+   if(selected>=0)TabPages[selected].Visible=false;
+   selected=value;SelectedTab.Visible=true;SelectedTab.BringToFront();
+   if(SelectedIndexChanged!=null)SelectedIndexChanged(this,EventArgs.Empty);
+  }}
+  public Sheet SelectedTab{get{return selected<0?null:TabPages[selected];}set{SelectedIndex=TabPages.IndexOf(value);}}
+  public void Add(Sheet page){page.Visible=false;TabPages.Add(page);Controls.Add(page);if(TabCount==1)SelectedIndex=0;}
+ }
+ class Rail:Control{
+  Desk app;int hover=-1;
+  string[] icons={"\uE80F","\uE716","\uE81C","\uE735","\uE77B","\uE713","\uE9D9","\uE756","\uE946"};
+
+  public Rail(Desk owner){
+   app=owner;Width=208;Dock=DockStyle.Left;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;
+   AccessibleName="Навигация";TabStop=true;
+  }
+
+  int Step{get{return Math.Min(51,Math.Max(30,(Height-(Height>660?282:201))/Math.Max(1,app.tabs.TabCount)));}}
+  int Y(int i){return 92+i*Step+((int)app.tabs.TabPages[i].Tag>=4?10:0);}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=e.Graphics;bool full=Width>100;int w=Width-5;
+   Box(g,Color.FromArgb(220,215,244),-22,2,w+26,Height-3,22);
+   Box(g,blue,-22,0,w+22,Height,22);
+   if(full){
+    Txt(g,"\uE968",symbol,Color.White,15,19,28,38,true);
+    Txt(g,"DOMAINDESK",strong,Color.White,48,20,113,21);
+    Txt(g,"R D P   /   "+BuildInfo.Version,mini,pale,48,40,114,18);
+   }
+   Txt(g,"\uE700",symbol,Color.White,full?w-42:5,18,full?32:w-10,45,true);
+   Box(g,Color.FromArgb(149,136,207),15,78,w-30,1,0);
+   for(int i=0;i<app.tabs.TabCount;i++){
+    int y=Y(i);bool on=app.tabs.SelectedIndex==i;
+    var tab=app.tabs.TabPages[i];var color=on?blue:Color.White;
+    if(on||hover==i)Box(g,on?Color.White:Color.FromArgb(136,122,201),10,y,w-20,Step-7,10);
+    Txt(g,icons[(int)tab.Tag],symbol,color,full?17:10,y,full?31:w-20,Step-7,true);
+    if(full)Txt(g,tab.Text,strong,color,53,y,w-60,Step-7);
+   }
+   if(full&&Height>660){
+    Txt(g,"КОНТРОЛЛЕР",mini,pale,20,Height-164,w-35,19);
+    Txt(g,active<0?"Не выбран":servers[active].Name,strong,Color.White,20,Height-141,w-36,21);
+    Box(g,Color.FromArgb(145,131,211),20,Height-106,w-40,5,3);
+    Box(g,app.online==false?coral:app.online==true?mint:pale,20,Height-106,app.online==true?w-40:24,5,3);
+   }
+   Box(g,Color.FromArgb(149,136,207),15,Height-78,w-30,1,0);
+   if(full){
+    Box(g,Color.FromArgb(249,209,163),15,Height-56,36,36,18);
+    Txt(g,(localName??" ").Substring(0,1).ToUpper(),strong,ink,15,Height-56,36,36,true);
+    Txt(g,localName,strong,Color.White,60,Height-60,w-101,22);
+    Txt(g,Can(Grant.Admin)?"Администратор":"Пользователь",mini,pale,60,Height-39,w-92,20);
+   }
+   int dx=full?w-31:w/2-10,dy=Height-49;
+   if(hover==-3)Box(g,Color.FromArgb(145,131,211),dx-6,dy-7,34,34,9);
+   using(var p=new Pen(Color.White,2)){
+    p.StartCap=p.EndCap=LineCap.Round;
+    g.DrawLines(p,new[]{new Point(dx+8,dy),new Point(dx,dy),new Point(dx,dy+19),new Point(dx+8,dy+19)});
+    g.DrawLine(p,dx+6,dy+10,dx+20,dy+10);g.DrawLines(p,new[]{new Point(dx+15,dy+5),new Point(dx+20,dy+10),new Point(dx+15,dy+15)});
+   }
+  }
+  int Hit(int y){
+   if(y<76)return -2;if(y>Height-75)return -3;
+   for(int i=0;i<app.tabs.TabCount;i++)if(y>=Y(i)&&y<Y(i)+Step-7)return i;return -1;
+  }
+  protected override void OnMouseMove(MouseEventArgs e){
+   int i=Hit(e.Y);if(hover==i)return;hover=i;Cursor=i==-1?Cursors.Default:Cursors.Hand;
+   Invalidate();
+  }
+  protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
+  protected override void OnMouseDown(MouseEventArgs e){
+   if(!app.tabs.Enabled||e.Button!=MouseButtons.Left)return;
+   int i=Hit(e.Y);
+   if(i==-2){app.ToggleRail();}
+   else if(i==-3&&e.X>Width-53){Record("Выход",localName);app.signOut=true;app.Close();}
+   else if(i>=0)app.tabs.SelectedIndex=i;
+  }
+ }
+ Rail rail;bool compact,expanded;
+ readonly Timer slide=new Timer{Interval=15};
+ int RailWidth(){return compact||(!expanded&&ClientSize.Width<1080)?70:Math.Min(248,Math.Max(211,ClientSize.Width*16/100));}
+ void SizeRail(){slide.Stop();rail.Width=RailWidth();}
+ void ToggleRail(){
+  compact=RailWidth()>100;expanded=!compact;
+  slide.Stop();
+  int from=rail.Width,to=RailWidth();
+  var watch=System.Diagnostics.Stopwatch.StartNew();
+  if(frame!=null)slide.Tick-=frame;
+  frame=delegate{
+   double t=Math.Min(1,watch.Elapsed.TotalMilliseconds/185);
+   rail.Width=from+(int)Math.Round((to-from)*t*t*(3-2*t));
+   if(t>=1)slide.Stop();
+  };
+  slide.Tick+=frame;slide.Start();
+ }
+ EventHandler frame;
+ void Shell(){
+  var area=Screen.FromPoint(Cursor.Position).WorkingArea;
+  if(Width>area.Width||Height>area.Height)Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
+  BackColor=paper;ForeColor=ink;Padding=Padding.Empty;DoubleBuffered=true;
+  rail=new Rail(this);Disposed+=delegate{slide.Dispose();};
+  var work=new Panel{Dock=DockStyle.Fill,BackColor=paper,Padding=new Padding(22,10,26,5)};
+  var footer=new Panel{Dock=DockStyle.Bottom,Height=38};
+  status.Dock=DockStyle.Fill;status.AutoEllipsis=true;status.Font=mini;status.ForeColor=ink;indicator.Font=strong;indicator.Width=196;
+  footer.Controls.Add(status);footer.Controls.Add(indicator);
+  heading=new Label{Dock=DockStyle.Top,Height=26,Font=mini,ForeColor=blue,TextAlign=ContentAlignment.MiddleRight};
+  work.Controls.Add(tabs);work.Controls.Add(footer);Controls.Add(work);Controls.Add(rail);
+  tabs.SelectedIndexChanged+=delegate{rail.Invalidate();};
+  SizeChanged+=delegate{SizeRail();};SizeRail();
+ }
+ protected override bool ProcessCmdKey(ref Message msg,Keys keys){
+  if((keys==(Keys.Control|Keys.Tab)||keys==(Keys.Control|Keys.Shift|Keys.Tab))&&tabs.Enabled&&tabs.TabCount>0){
+   tabs.SelectedIndex=(tabs.SelectedIndex+(keys.HasFlag(Keys.Shift)?-1:1)+tabs.TabCount)%tabs.TabCount;return true;
+  }
+  return base.ProcessCmdKey(ref msg,keys);
+ }
+}
+

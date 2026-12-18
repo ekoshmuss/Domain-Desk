@@ -1,0 +1,178 @@
+﻿using System;
+using System.Drawing;
+using System.Linq;
+using System.IO;
+using System.Windows.Forms;
+using System.Collections.Generic;
+using System.Security.Principal;
+using System.Threading.Tasks;
+partial class Desk {
+ Deck tabs=new Deck{Dock=DockStyle.Fill};
+ List<string[]> machines=new List<string[]>(),people=new List<string[]>();
+ HashSet<string> fav=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+ Label status=new Label{Dock=DockStyle.Bottom,Height=36,TextAlign=ContentAlignment.MiddleLeft};
+ Action[] renders=Enumerable.Repeat<Action>(delegate{},9).ToArray();
+ void RenderCurrent(){if(tabs.SelectedTab!=null&&tabs.SelectedTab.Tag is int)renders[(int)tabs.SelectedTab.Tag]();}
+ bool signOut;
+ Desk(bool preview=false){
+  Font=new Font("Segoe UI",10);Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1320,780);MinimumSize=new Size(956,600);
+  Shell();
+  poll.Tick+=async delegate{await MonitorServer();};
+  FormClosed+=delegate{poll.Dispose();if(toast!=null&&!toast.IsDisposed)toast.Close();};
+  if(ShowTab(Grant.Favorites)&&File.Exists(stars))fav.UnionWith(File.ReadAllLines(stars));
+  if(ShowTab(Grant.Home))Page("Главное",0);
+  if(ShowTab(Grant.DirectoryTab))Page("Пользователи AD",1);
+  if(ShowTab(Grant.Events))Page("Журнал",2);
+  if(ShowTab(Grant.Favorites))Page("Избранное",3);
+  if(ShowTab(Grant.Monitor))OpenDashboard(preview);
+  if(ShowTab(Grant.Operators))AccountsPage();
+  if(ShowTab(Grant.Commands))Page("Команды",7);
+  resetEditor=delegate{};
+  if(ShowTab(Grant.ConfigTab))SetupServers();
+  UpdateHeader();Health(null);
+  FinishLayout(preview);
+ }
+ void FinishLayout(bool preview){
+  if(ShowTab(Grant.About))AboutPage();
+  tabs.SelectedIndexChanged+=delegate{RenderCurrent();};
+  if(tabs.TabCount==0){
+   tabs.Visible=false;
+   tabs.Parent.Controls.Add(new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,Text="Нет доступных вкладок. Обратитесь к администратору."});
+   return;
+  }
+  RenderCurrent();
+
+  if(!preview&&machineLists.Count>0)StartStatus();
+  if(!preview)Shown+=async delegate{poll.Start();await RefreshAD();};
+ }
+ async Task RefreshAD(){
+  if(String.IsNullOrEmpty(domain)){status.Text=EditSettings?"Домен не настроен. Откройте «Настройки».":"Домен не настроен. Обратитесь к администратору.";if(EditSettings)tabs.SelectedTab=tabs.TabPages.Find(t=>(int)t.Tag==5);return;}
+  generation++;stateCache.Clear();sleepEvents.Clear();Health(null);tabs.Enabled=false;status.Text="Чтение Active Directory…";endpoint=null;
+  try{
+   bool computers=ShowTab(Grant.Home)||ShowTab(Grant.Favorites)||ShowTab(Grant.Commands);
+   var m=await Task.Run(()=>{if(computers||ShowTab(Grant.DirectoryTab))Check();else endpoint=Probe(domain,controller);return computers?DirectoryRows(false):new List<string[]>();});
+   if(!ShowTab(Grant.Home)&&!ShowTab(Grant.Commands))m=m.Where(row=>fav.Contains(row[1])).ToList();
+   Health(true);machines=m;people.Clear();renders[0]();
+   if(computers)sleepEvents=await Task.Run(()=>ReadPowerEvents());
+   if(ShowTab(Grant.DirectoryTab))people=await Task.Run(()=>DirectoryRows(true));
+   status.Text="Компьютеров    "+machines.Count+"      Пользователей    "+people.Count+"      •      "+(!ViewAvailable?"Просмотр недоступен":WithoutConsent?(WithConsent?"Два режима просмотра":"Просмотр без запроса"):"Просмотр с согласием");
+  }catch(Exception e){Health(endpoint!=null);Failure("Ошибка Active Directory",servers[active].Label+" • "+e.Message);}
+  finally{tabs.Enabled=true;RenderCurrent();}
+ }
+ void Page(string title,int index){
+  bool devices=index==0||index==3||index==7;
+  var page=new Sheet(title){BackColor=paper,Tag=index};
+  var bar=new FilterBar(title,devices?new[]{"Все","ПК","Контроллеры"}:index==2?new[]{"Все","Входы","Ошибки"}:new string[0]);
+  var find=bar.Search;
+  var columns=index==1?new[]{"Имя","Логин","Отдел","Почта"}:index==2?new[]{"Дата и время","Windows / логин","Событие","Подробности"}:new[]{"Имя","DNS-имя","IP-адрес","Сеть","Сеанс","Тип"};
+  var list=new Table(columns,devices?new[]{16,22,14,12,20,16}:index==2?new[]{20,20,23,37}:new[]{29,21,21,29}){Devices=devices};
+  Action render=delegate{
+   IEnumerable<string[]> rows=machines;
+   if(index==1)rows=people;
+   if(index==2){
+    rows=File.Exists(log)?File.ReadLines(log).Reverse().Select(l=>l.Split('\t')).Where(r=>r.Length>=4):new string[0][];
+    if(bar.Mode>0)rows=rows.Where(r=>bar.Mode==1?r[2]=="Вход":r[2].StartsWith("Ошибка"));
+   }
+   if(index==3)rows=machines.Where(r=>fav.Contains(r[1]));
+   if(devices&&bar.Mode>0)rows=rows.Where(r=>(r[5]=="Компьютер")==(bar.Mode==1));
+   list.BeginUpdate();list.Items.Clear();
+   foreach(var row in rows)if(row.Any(x=>x.IndexOf(find.Text,StringComparison.CurrentCultureIgnoreCase)>=0)||(devices&&MatchesStatus(row[1],find.Text))){
+    var item=new ListViewItem(row){Tag=row};if(devices)PaintRow(item,row);list.Items.Add(item);
+   }
+   list.EndUpdate();
+  };
+  renders[index]=render;bar.Changed=delegate{list.Start=0;render();};find.TextChanged+=delegate{bar.Changed();};
+  Action<int> toggle=r=>{
+   string host=list.Items[r].SubItems[1].Text;bool added=fav.Add(host);if(!added)fav.Remove(host);
+   File.WriteAllLines(stars,fav);status.Text=host+(added?" добавлен в избранное":" удалён из избранного");if(index==3)render();else list.Invalidate();
+  };
+  if(devices&&index!=7&&ShowTab(Grant.Favorites))bar.Add(index==3?"\uE738":"\uE710",index==3?"Удалить из избранного":"Добавить в избранное или убрать",mint,delegate{
+   if(list.Selected<0){status.Text="Выберите компьютер в таблице";return;}toggle(list.Selected);
+  });
+  bar.Add("\uE72C","Обновить",lav,async delegate{if(index==2)render();else await RefreshAD();});
+  if(devices){
+   machineLists.Add(list);list.Starred=host=>fav.Contains(host);
+   if(index==7){
+    list.Icons=new[]{"\uE756"};list.Allowed=(r,c)=>Can(Grant.Execute);
+    list.ActionClick=(r,c)=>ShowActions(list.Items[r].SubItems[1].Text,true);
+    list.Open=(r,p)=>ShowActions(list.Items[r].SubItems[1].Text,true);
+   }else{
+   list.Icons=ShowTab(Grant.Favorites)?new[]{"\uE7B3","\uE7F4","\uE735"}:new[]{"\uE7B3","\uE7F4"};
+   list.Hints=new[]{"Просмотр","Управление RDP","Добавить в избранное или убрать"};
+   list.Allowed=(r,c)=>c==0?ViewAvailable:c==1?Can(Grant.Control):ShowTab(Grant.Favorites);
+   list.ActionClick=async (r,c)=>{if(c==2)toggle(r);else await Connect(list.Items[r].SubItems[1].Text,c==0,c==0);};
+   list.Open=(r,point)=>ShowActions(list.Items[r].SubItems[1].Text,false);
+   }
+   syncButtons.Add(delegate{list.Invalidate();});
+   if(index==0||(!ShowTab(Grant.Home)&&selector==null)){
+    selector=Btn("Контроллер ▾",155,Choose);selector.BackColor=blue;bar.Picker=selector;bar.Controls.Add(selector);
+   }
+  }
+  page.Controls.Add(list);page.Controls.Add(bar);tabs.Add(page);bar.Fit();
+ }
+ readonly List<Action> syncButtons=new List<Action>();
+ static int SelectSession(int count,Func<int> choose){
+  if(count<1)throw new InvalidOperationException("Активных сеансов нет.");
+  return count==1?0:choose();
+ }
+ async Task Connect(string host,bool view,bool wakeIfNeeded=false){
+  if(view&&!ViewAvailable)throw new UnauthorizedAccessException("Этот режим просмотра недоступен.");
+  Require(view?Grant.View:Grant.Control);
+  if(!Host(host))throw new Exception("Некорректное DNS-имя.");
+  tabs.Enabled=false;
+  string target=host;
+  bool unattended=view&&WithoutConsent;
+  string mode=view?"Просмотр":"RDP";
+  try{
+   status.Text="Поиск адреса "+host+"…";
+   target=await Task.Run(()=>ResolveTarget(host,workstationDns));
+   string label=target==host?host:host+" ("+target+")";
+   string args="/v:"+target;string detail=user+" • "+label;
+   if(view){
+    if(wakeIfNeeded)await WakeIfSleeping(host,target);
+    status.Text="Запрос активных сеансов…";
+    var profile=servers[active];
+    var snapshot=await Task.Run(()=>ProfileSessions(target,profile,false));
+    var sessions=snapshot.Active;
+    if(sessions.Count>0){
+     MachineInfo existing;
+     MachineInfo previous;
+     existing=new MachineInfo();
+     if(stateCache.TryGetValue(host,out previous))existing.Address=previous.Address;
+     else if(target!=host)existing.Address=target;
+     existing.SetSession(snapshot);existing.Time=DateTime.UtcNow;
+     existing.Network="В сети";existing.Detail="Подтверждено при запросе сеансов Windows.";ApplyState(host,existing);
+    }
+    var options=sessions.ToArray();
+    int index=SelectSession(options.Length,delegate{
+     using(var f=new Form{Font=Font,Text=label+" • Выбор сеанса",ClientSize=new Size(460,248),StartPosition=FormStartPosition.CenterParent}){
+      var choices=new ListBox{Dock=DockStyle.Top,Height=150};
+      foreach(var pair in options)choices.Items.Add(pair.Key+"   /   "+pair.Value);
+      choices.SelectedIndex=0;f.Controls.Add(choices);
+      var consent=new CheckBox{Left=12,Top=166,AutoSize=true,Text="Без запроса согласия",Checked=unattended,Enabled=WithConsent&&WithoutConsent};
+      f.Controls.Add(consent);
+      var b=Btn("Начать просмотр",200,delegate{f.DialogResult=DialogResult.OK;});b.Dock=DockStyle.Bottom;f.Controls.Add(b);
+      DialogTheme(f);if(f.ShowDialog(this)!=DialogResult.OK)return -1;
+      unattended=consent.Checked;
+      return choices.SelectedIndex;
+     }
+    });
+    if(index<0){status.Text="Отменено";return;}
+    if(unattended&&!WithoutConsent)throw new UnauthorizedAccessException();
+    var selected=options[index];
+    mode=unattended?"Без запроса":"С согласием";
+    detail+=" • "+selected.Key+" / "+selected.Value;
+    args+=" /shadow:"+selected.Key+(unattended?" /noConsentPrompt":"");
+   }else{
+    if(MessageBox.Show(this,"Войти по RDP на "+label+"? Локальный экран может заблокироваться.","Управление",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+    args+=" /prompt";
+   }
+   Require(view?(Grant.View|(unattended?Grant.Unattended:Grant.Consent)):Grant.Control);
+   Record("Запрос • "+mode,detail);Launch(args);status.Text="Клиент запущен    "+label;Record("Запуск mstsc • "+mode,detail);
+  }catch(Exception e){string reason=DescribeConnectionError(e,target);Failure("Ошибка • "+mode,host+" • "+reason);}
+  finally{tabs.Enabled=true;}
+ }
+}
+
+
+

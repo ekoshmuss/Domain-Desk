@@ -1,0 +1,185 @@
+﻿using System;
+using System.Linq;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+partial class Desk{
+ class Table:Control{
+  public List<ListViewItem> Items=new List<ListViewItem>();
+  public int Start,Selected=-1,PageSize=10;
+  public int End{get{return Math.Min(Items.Count,Start+PageSize);}}
+  public ListViewItem Pick{get{return Selected>=0&&Selected<Items.Count?Items[Selected]:null;}}
+  public string[] Titles;public int[] Weights;
+  public string[] Icons=new string[0],Hints=new string[0];
+  public Func<int,int,bool> Allowed=(row,col)=>true;
+  public Action<int,int> ActionClick;
+
+  public Action<int,Point> Open;
+  public bool Devices,Accounts;
+  public Func<string,bool> Starred;
+  int hover=-1;
+  const int Header=46,Footer=46;
+  int RowHeight{get{return Math.Max(32,(Height-Header-Footer-4)/PageSize);}}
+  public Table(string[] titles,int[] weights){
+   Titles=titles;Weights=weights;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;Dock=DockStyle.Fill;TabStop=true;
+  }
+
+  public void BeginUpdate(){Selected=-1;hover=-1;}
+  public void EndUpdate(){if(Start>=Items.Count)Start=0;Invalidate();}
+  protected override void OnResize(EventArgs e){
+   base.OnResize(e);int size=Math.Max(3,Math.Min(30,(Height-Header-Footer-4)/44));
+   if(size!=PageSize){PageSize=size;Start=Math.Max(0,Selected>=0?Selected/size*size:Start/size*size);}
+  }
+  int Slot{get{return Width<940?27:31;}}
+  int ActionLeft{get{return Width-Icons.Length*Slot-13;}}
+  int At(int y){return y<Header||y>=Height-Footer-4?-1:Start+(y-Header)/RowHeight;}
+  int IconAt(int x){return x<ActionLeft?-1:(x-ActionLeft)/Slot;}
+  void Step(int page){Start=Math.Max(0,Math.Min(Math.Max(0,Items.Count-1)/PageSize,page))*PageSize;Selected=-1;hover=-1;Invalidate();}
+  protected override void OnMouseWheel(MouseEventArgs e){Step(Start/PageSize-Math.Sign(e.Delta));}
+  protected override void OnMouseMove(MouseEventArgs e){
+   int r=At(e.Y);if(r>=End)r=-1;
+   if(hover!=r){hover=r;Invalidate();}
+   int col=IconAt(e.X);
+   bool button=r>=0&&col>=0&&col<Icons.Length;
+   Cursor=button||e.Y>Height-Footer?Cursors.Hand:Cursors.Default;
+  }
+  protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
+  protected override void OnMouseDown(MouseEventArgs e){
+   if(e.Button!=MouseButtons.Left)return;
+   Focus();
+   if(e.Y>=Height-Footer-4){
+    if(e.X>=14&&e.X<14+Math.Min(7,Pages+2)*32){
+     int key=(e.X-14)/32;
+     Step(key==0?Start/PageSize-1:key==Math.Min(6,Pages+1)?Start/PageSize+1:FirstPage+key-1);
+    }return;
+   }
+   int r=At(e.Y);if(r<0||r>=End)return;
+   Selected=r;Invalidate();
+   int col=IconAt(e.X);
+   if(col>=0&&col<Icons.Length){
+    if(e.Clicks==1&&Allowed(r,col)&&ActionClick!=null)ActionClick(r,col);
+   }else if(e.Clicks==2&&Open!=null)Open(r,e.Location);
+  }
+  protected override bool IsInputKey(Keys key){return key==Keys.Down||key==Keys.Up||base.IsInputKey(key);}
+  protected override void OnKeyDown(KeyEventArgs e){
+   if(e.KeyCode==Keys.Enter&&Selected>=0&&Open!=null)Open(Selected,new Point(100,Header+(Selected-Start+1)*RowHeight));
+   if(e.KeyCode==Keys.PageDown||e.KeyCode==Keys.PageUp)Step(Start/PageSize+(e.KeyCode==Keys.PageUp?-1:1));
+   if(Items.Count>0&&(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up)){
+    Selected=Selected<0?Start:Math.Max(0,Math.Min(Items.Count-1,Selected+(e.KeyCode==Keys.Down?1:-1)));
+    Start=Selected/PageSize*PageSize;Invalidate();
+   }
+  }
+  int Pages{get{return Math.Max(1,(Items.Count+PageSize-1)/PageSize);}}
+  int FirstPage{get{return Math.Max(0,Math.Min(Pages-5,Start/PageSize-2));}}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=e.Graphics;int w=Width-4,h=Height-5;
+   if(w<200||h<110)return;
+   Box(g,Color.FromArgb(221,217,243),2,3,w+1,h,19);
+   Box(g,Color.White,0,0,w,h,18);
+   Box(g,blue,0,0,w,Header,17);Box(g,blue,0,20,w,Header-20,0);
+   int left=Devices?41:18,room=ActionLeft-left;
+   int x=left;
+   if(Devices)Txt(g,"\uE7F4",smallIcon,Color.White,12,0,23,Header,true);
+   for(int j=0;j<Titles.Length;j++){
+    int col=room*Weights[j]/100;
+    Txt(g,Titles[j].ToUpperInvariant(),strong,Color.White,x,0,col-3,Header);
+    x+=col;
+   }
+   for(int r=Start;r<End;r++){
+    int y=Header+(r-Start)*RowHeight;bool on=Selected==r;
+    if(on||r==hover||r%2==1)Box(g,on?Color.FromArgb(173,158,237):r==hover?pale:Color.FromArgb(250,249,255),0,y,w,RowHeight,0);
+    Color text=on?Color.White:ink;
+    var entry=Items[r];x=left;
+    if(Devices)Txt(g,on?"\uE73D":"\uE739",smallIcon,on?Color.White:lav,12,y,23,RowHeight,true);
+    for(int j=0;j<Titles.Length;j++){
+     int col=room*Weights[j]/100;
+     string value=entry.SubItems[j].Text;
+     if((Devices&&(j==3||j==4))||(Accounts&&j>=2)){
+      Color chip=Devices&&j==4&&Object.Equals(entry.SubItems[j].Tag,true)?mint:value=="В сети"||value=="Да"?aqua:value=="Не в сети"||value=="Нет DNS"?coral:value=="Неизвестно"||value=="…"||value=="—"?Color.FromArgb(173,166,206):value=="Вход не выполнен"?lav:Color.FromArgb(245,157,73);
+      int cw=Math.Min(col-4,Math.Max(34,TextRenderer.MeasureText(value,mini).Width+12));
+      Box(g,chip,x,y+(RowHeight-23)/2,cw,23,12);Txt(g,value,mini,Color.White,x+3,y,cw-6,RowHeight,true);
+     }else{
+      Txt(g,value,j==0?strong:normal,text,x,y,col-7,RowHeight);
+     }
+     x+=col;
+    }
+    for(int j=0;j<Icons.Length;j++){
+     int cx=ActionLeft+j*Slot,cy=y+(RowHeight-24)/2;
+     var color=Allowed(r,j)?(j==0?mint:j==1&&Devices?aqua:coral):Color.FromArgb(207,202,230);
+     Box(g,color,cx,cy,24,24,7);
+     string icon=Devices&&j==2&&Starred!=null&&!Starred(entry.SubItems[1].Text)?"\uE734":Icons[j];
+     Txt(g,icon,smallIcon,Color.White,cx,cy,24,24,true);
+    }
+   }
+   if(Items.Count==0)Txt(g,"Нет записей",normal,ink,0,Header,w,h-Header-Footer,true);
+   Box(g,pale,0,h-Footer,w,Footer,18);Box(g,pale,0,h-Footer,w,22,0);
+   int last=Math.Min(6,Pages+1);
+   for(int j=0;j<=last;j++){
+    int p=FirstPage+j-1;
+    if(j>0&&j<last&&p>=Pages)continue;
+    bool selected=j>0&&j<last&&p==Start/PageSize;
+    Box(g,selected?lav:Color.White,14+j*32,h-36,28,26,7);
+    Txt(g,j==0?"‹":j==last?"›":(p+1).ToString(),strong,selected?Color.White:ink,14+j*32,h-36,28,26,true);
+   }
+   Txt(g,"Страница   "+(Start/PageSize+1)+"  из  "+Pages+"        •        Всего   "+Items.Count,normal,ink,w-275,h-Footer,263,Footer,true);
+  }
+ }
+ class FilterBar:Panel{
+  public TextBox Search=new TextBox{BorderStyle=BorderStyle.None,Font=normal,ForeColor=ink};
+  public string Title;public string[] Choices;public int Mode;
+  public Action Changed;
+  public List<Button> Actions=new List<Button>();
+  public Button Picker;
+
+  public FilterBar(string title,string[] choices){
+   DoubleBuffered=true;Title=title.ToUpperInvariant();Choices=choices;BackColor=paper;Dock=DockStyle.Top;Height=91;ResizeRedraw=true;
+   Controls.Add(Search);
+  }
+  public void Add(string glyph,string hint,Color color,EventHandler action){
+   var b=(SoftButton)Btn("",36,action);b.Circle=true;b.Glyph=glyph;b.BackColor=color;b.AccessibleName=hint;
+   Actions.Add(b);Controls.Add(b);
+  }
+  int start,seg,sw;
+  public void Fit(){
+   sw=Math.Min(300,Math.Max(172,Width/4));Search.SetBounds(Width-sw+31,Height/2-9,sw-85,22);
+   int x=TextRenderer.MeasureText(Title,big).Width+17;
+   foreach(var b in Actions){b.SetBounds(x,Height/2-18,36,36);x+=43;}
+   if(Picker!=null){int pw=Math.Min(182,Math.Max(110,Width-sw-x-255));Picker.SetBounds(x+4,Height/2-17,pw,34);x+=pw+12;}
+   seg=Choices.Length==0?0:Math.Min(325,Math.Max(0,Width-sw-x-26));
+   start=x+(Width-sw-x-seg)/2;Invalidate();
+  }
+  protected override void OnResize(EventArgs e){base.OnResize(e);if(Choices!=null)Fit();}
+
+  protected override void OnPaint(PaintEventArgs e){
+   var g=e.Graphics;int y=Height/2;
+   Txt(g,Title,big,blue,0,0,Width,Height);
+   if(seg>=165){
+    Box(g,lav,start,y-17,seg,34,16);
+    for(int i=0;i<Choices.Length;i++){
+     int w=seg/Choices.Length,x=start+i*w;
+     if(i==Mode)Box(g,Color.White,x+4,y-13,w-8,26,12);
+     Txt(g,Choices[i],mini,i==Mode?blue:Color.White,x+3,y-16,w-6,32,true);
+    }
+   }
+   Box(g,Color.FromArgb(226,221,245),Width-sw+1,y-16,sw-2,37,12);
+   Box(g,Color.White,Width-sw,y-19,sw-2,37,12);
+   Txt(g,"\uE721",smallIcon,lav,Width-sw+3,y-18,28,36,true);
+   if(Choices.Length>0)Txt(g,"\uE71C",smallIcon,lav,Width-53,y-18,24,36,true);
+   Txt(g,"\uE711",smallIcon,lav,Width-28,y-18,23,36,true);
+  }
+  protected override void OnMouseDown(MouseEventArgs e){
+   if(Math.Abs(e.Y-Height/2)>22)return;
+   if(e.X>Width-29)Search.Clear();
+   else if(e.X>Width-55&&Choices.Length>0){
+    var menu=new ContextMenuStrip();
+    for(int i=0;i<Choices.Length;i++){int k=i;menu.Items.Add(Choices[i],null,delegate{Mode=k;Invalidate();if(Changed!=null)Changed();});}
+    menu.Show(this,e.Location);
+   }else if(e.X>Width-sw)Search.Focus();
+   else if(seg>=165&&e.X>=start&&e.X<start+seg){Mode=Math.Min(Choices.Length-1,(e.X-start)*Choices.Length/seg);Invalidate();if(Changed!=null)Changed();}
+  }
+ }
+}
+
+
+
+
