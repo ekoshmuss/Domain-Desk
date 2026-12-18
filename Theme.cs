@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -23,16 +23,16 @@ partial class Desk {
   TextRenderer.DrawText(g,text,font,new Rectangle(x,y,width,height),color,TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|(center?TextFormatFlags.HorizontalCenter:0));
  }
  class SoftButton:Button {
-  public bool Circle;public string Glyph;
+  public bool Circle;public string Glyph;public Color Surface=Color.Empty;
   bool hover;
   public SoftButton(){DoubleBuffered=true;}
   protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
   protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;g.Clear(Parent==null?paper:Parent.BackColor);
+   var g=e.Graphics;g.Clear(!Surface.IsEmpty?Surface:Parent==null?paper:Parent.BackColor);
    Color c=!Enabled?pale:hover?ControlPaint.Dark(BackColor,0.08f):BackColor;
    Box(g,c,0,0,Width-1,Height-1,Circle?Height/2:10);
-   Txt(g,Glyph??Text,Glyph==null?strong:symbol,Enabled?ForeColor:Color.FromArgb(145,134,182),4,0,Width-8,Height,true);
+   Txt(g,Glyph??Text,Glyph==null?strong:Text=="×"?smallIcon:symbol,Enabled?ForeColor:Color.FromArgb(145,134,182),4,0,Width-8,Height,true);
    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(6,6,Width-12,Height-12));
   }
  }
@@ -65,7 +65,7 @@ partial class Desk {
   int Step{get{return Math.Min(51,Math.Max(30,(Height-(Height>660?282:201))/Math.Max(1,app.tabs.TabCount)));}}
   int Y(int i){return 92+i*Step+((int)app.tabs.TabPages[i].Tag>=4?10:0);}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;bool full=Width>100;int w=Width-5;
+   var g=e.Graphics;bool full=Width>=185;int w=Width-5;
    Box(g,Color.FromArgb(220,215,244),-22,2,w+26,Height-3,22);
    Box(g,blue,-22,0,w+22,Height,22);
    if(full){
@@ -132,8 +132,8 @@ partial class Desk {
   if(frame!=null)slide.Tick-=frame;
   frame=delegate{
    double t=Math.Min(1,watch.Elapsed.TotalMilliseconds/185);
-   rail.Width=from+(int)Math.Round((to-from)*t*t*(3-2*t));
-   if(t>=1)slide.Stop();
+   int width=from+(int)Math.Round((to-from)*t*t*(3-2*t));if(width!=rail.Width)rail.Width=width;
+   if(t>=1){slide.Stop();rail.Invalidate();}
   };
   slide.Tick+=frame;slide.Start();
  }
@@ -159,4 +159,3 @@ partial class Desk {
   return base.ProcessCmdKey(ref msg,keys);
  }
 }
-

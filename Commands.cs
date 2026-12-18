@@ -13,6 +13,52 @@ using System.Threading.Tasks;
 using Microsoft.Win32;
 partial class Desk {
  static readonly string[] operations={"Выключить компьютер","Перезагрузить компьютер","Сменить IP-адрес","Включить компьютер"};
+ enum NoticeKind { Confirm,Force,Success,Info,Error }
+ class CommandNotice:Form {
+  readonly NoticeKind kind;
+  readonly string heading;
+  public CommandNotice(NoticeKind type,string title,string details,string action=""){
+   kind=type;heading=title;Text=title;Font=normal;BackColor=paper;DoubleBuffered=true;
+   FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;
+   bool ask=type==NoticeKind.Confirm||type==NoticeKind.Force;
+   var body=new Label{Text=details,UseMnemonic=false,TextAlign=ContentAlignment.MiddleCenter,ForeColor=ink,Font=normal,Left=24,Top=168,Width=492};
+   body.Height=Math.Max(44,body.GetPreferredSize(new Size(492,0)).Height+12);
+   ClientSize=new Size(540,body.Bottom+82);Controls.Add(body);
+   var close=Btn("×",32,delegate{DialogResult=DialogResult.Cancel;});
+   close.SetBounds(496,11,32,32);close.BackColor=lav;((SoftButton)close).Surface=blue;((SoftButton)close).Glyph="\uE711";close.AccessibleName="Закрыть";Controls.Add(close);
+   var cancel=Btn(ask?"Отмена":"Понятно",160,delegate{DialogResult=DialogResult.Cancel;});
+   cancel.SetBounds(ask?74:190,Height-61,160,39);cancel.BackColor=ask?lav:blue;
+   Controls.Add(cancel);CancelButton=cancel;ActiveControl=cancel;
+   if(ask){
+    var yes=Btn(action,218,delegate{DialogResult=DialogResult.Yes;});
+    yes.SetBounds(248,Height-61,218,39);yes.BackColor=type==NoticeKind.Force?coral:blue;
+    Controls.Add(yes);
+   }else AcceptButton=cancel;
+   using(var path=new GraphicsPath()){
+    path.AddArc(0,0,32,32,180,90);path.AddArc(Width-32,0,32,32,270,90);
+    path.AddArc(Width-32,Height-32,32,32,0,90);path.AddArc(0,Height-32,32,32,90,90);
+    path.CloseFigure();Region=new Region(path);
+   }
+  }
+  protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
+  protected override void OnPaint(PaintEventArgs e){
+   base.OnPaint(e);var g=e.Graphics;
+   Box(g,blue,0,0,Width,54,0);
+   Txt(g,"\uE7F4",symbol,Color.White,20,0,32,54,true);
+   Txt(g,kind==NoticeKind.Confirm||kind==NoticeKind.Force?"ПОДТВЕРЖДЕНИЕ":"РЕЗУЛЬТАТ",strong,Color.White,61,0,410,54);
+   bool success=kind==NoticeKind.Success;
+   Color accent=success?Color.FromArgb(44,180,109):kind==NoticeKind.Info?aqua:kind==NoticeKind.Confirm?lav:coral;
+   Box(g,accent,244,72,52,52,26);
+   if(success){
+    using(var pen=new Pen(Color.White,5){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round})
+     g.DrawLines(pen,new[]{new Point(257,98),new Point(266,107),new Point(283,89)});
+   }else Txt(g,kind==NoticeKind.Info?"i":kind==NoticeKind.Confirm?"?":"!",big,Color.White,244,71,52,52,true);
+   Txt(g,heading,big,ink,10,130,Width-20,38,true);
+  }
+ }
+ static bool ShowCommandNotice(Form owner,NoticeKind kind,string title,string details,string action=""){
+  using(var form=new CommandNotice(kind,title,details,action))return form.ShowDialog(owner)==DialogResult.Yes;
+ }
  class ActionWindow:Form{
   public int Choice=-1;
   public Button[] Items;
@@ -36,7 +82,7 @@ partial class Desk {
     var edit=Btn("MAC-адрес",124,delegate{Choice=4;Close();});
     edit.SetBounds(387,243,125,33);edit.BackColor=lav;Controls.Add(edit);
    }
-   var close=Btn("×",31,delegate{Close();});close.SetBounds(493,12,31,31);close.BackColor=lav;Controls.Add(close);
+   var close=Btn("×",31,delegate{Close();});close.SetBounds(492,12,32,32);close.AccessibleName="Закрыть";close.BackColor=lav;((SoftButton)close).Surface=blue;((SoftButton)close).Glyph="\uE711";Controls.Add(close);
    KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)Close();};
    Deactivate+=delegate{if(Visible&&!Disposing&&Choice<0)BeginInvoke(new Action(Close));};
    using(var path=new GraphicsPath()){
@@ -173,7 +219,8 @@ partial class Desk {
    }
   }
  }
- static string UpdateIP(Server server,string host,ManagementScope scope,Nic change){
+ static string UpdateIP(Server server,string host,ManagementScope scope,Nic change,out bool confirmed){
+    confirmed=false;
   ValidateIP(change);
   using(var adapter=new ManagementObject(scope,new ManagementPath(change.Path),null)){
    adapter.Get();
@@ -192,6 +239,7 @@ partial class Desk {
    if(Invoke(adapter,"SetGateways","DefaultIPGateway",new[]{change.Gateway},"GatewayCostMetric",new ushort[]{1})==1)return "Для применения шлюза нужна перезагрузка.";
   }
   var verified=Adapters(after).Any(n=>n.Mac==change.Mac&&!n.Dhcp&&n.IP==change.IP&&n.Mask==change.Mask&&n.Gateway==change.Gateway);
+  confirmed=verified;
   return verified?"IPv4, маска и шлюз проверены.":"Настройки отправлены. Проверить все параметры не удалось.";
  }
  Nic NetworkForm(string host,List<Nic> adapters){
@@ -214,7 +262,7 @@ partial class Desk {
    var go=Btn("Продолжить",175,delegate{
     var nic=(Nic)drop.SelectedItem;
     var change=new Nic{Mac=nic.Mac,Path=nic.Path,IP=fields[0].Text.Trim(),Mask=fields[1].Text.Trim(),Gateway=fields[2].Text.Trim(),Dhcp=dhcp.Checked};
-    try{ValidateIP(change);}catch(Exception ex){MessageBox.Show(f,ex.Message);return;}
+    try{ValidateIP(change);}catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);return;}
     answer=change;f.DialogResult=DialogResult.OK;
    });go.Location=new Point(358,345);f.Controls.Add(go);DialogTheme(f);
    return f.ShowDialog(this)==DialogResult.OK?answer:null;
@@ -224,11 +272,11 @@ partial class Desk {
   using(var f=new Form{Text="Wake-on-LAN • "+host,Font=normal,ClientSize=new Size(490,291),MaximizeBox=false,MinimizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent}){
    var mac=new TextBox{Left=24,Top=55,Width=440,Text=KnownMac(host)};
    var go=Btn("Включить компьютер",225,delegate{
-    try{MagicPacket(mac.Text);f.DialogResult=DialogResult.OK;}catch(Exception ex){MessageBox.Show(f,ex.Message);}
+    try{MagicPacket(mac.Text);f.DialogResult=DialogResult.OK;}catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);}
    });go.Location=new Point(238,175);
    var remember=Btn("Сохранить MAC",191,delegate{
     try{MagicPacket(mac.Text);Require(Grant.Execute|Grant.Commands);Remember(host,mac.Text.Trim());status.Text="MAC-адрес сохранён • "+host;f.DialogResult=DialogResult.Cancel;}
-    catch(Exception ex){MessageBox.Show(f,ex.Message);}
+    catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);}
    });remember.Location=new Point(24,175);remember.BackColor=lav;
    var automatic=Btn("Использовать автоматическое определение",439,delegate{
     Require(Grant.Execute|Grant.Commands);
@@ -264,7 +312,7 @@ partial class Desk {
   var server=servers[active];string operation=operations[action==4?3:action];bool sent=false,forceConfirmed=false;
   tabs.Enabled=false;
   try{
-   string outcome="";
+   string outcome="";bool confirmed=false;
    if(action==3||action==4){
     string mac=KnownMac(host);
     if(action==4||mac==""){
@@ -278,16 +326,16 @@ partial class Desk {
     var target=await Task.Run(()=>ResolveTarget(host,server.Dns));
     var scope=await Task.Run(()=>Remote(server,target,host));
     Nic change=null;
-    string prompt=operation+"?\r\n\r\n"+host+"   /   "+target;
+    string prompt=host+"   /   "+target;
     if(action==2){
      var adapters=await Task.Run(()=>Adapters(scope));
      change=NetworkForm(host,adapters);if(change==null)return;
      prompt+="\r\n"+change.Mac+"\r\n"+(change.Dhcp?"DHCP":change.IP+"   "+change.Mask+"   "+change.Gateway)+"\r\nСвязь с этим ПК может прерваться.";
     }else prompt+="\r\nАктивные пользователи могут потерять несохранённые изменения.";
-    if(MessageBox.Show(this,prompt,"Подтверждение команды",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="Отменено";return;}
+    if(!ShowCommandNotice(this,NoticeKind.Confirm,operation+"?",prompt,action==0?"Выключить":action==1?"Перезагрузить":"Применить")){status.Text="Отменено";return;}
     Require(Grant.Execute|Grant.Commands);Record("Запрос • "+operation,host);sent=true;
     if(action==2){
-     RememberAuto(host,change.Mac);outcome=await Task.Run(()=>UpdateIP(server,host,scope,change));
+     RememberAuto(host,change.Mac);outcome=await Task.Run(()=>UpdateIP(server,host,scope,change,out confirmed));
     }else{
      try{
       outcome=await Task.Run(()=>{
@@ -299,7 +347,7 @@ partial class Desk {
       if(IsDisposed)return;
       Record("Отказ Windows 1191 • "+operation,host);
       string warning=host+"\r\n\r\n"+ex.Message+"\r\nПри принудительном завершении сеансов несохранённые данные будут потеряны.\r\n\r\n"+operation+" принудительно?";
-      if(MessageBox.Show(this,warning,"Завершить сеансы пользователей?",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+      if(!ShowCommandNotice(this,NoticeKind.Force,"Завершить сеансы пользователей?",warning,"Принудительно")){
        status.Text="Команда отменена. Сеансы пользователей сохранены.";return;
       }
       Require(Grant.Execute|Grant.Commands);
@@ -316,7 +364,8 @@ partial class Desk {
     }
    }
    stateCache.Remove(host);Record(operation,host+" • "+outcome);status.Text=host+" • "+outcome;
-   MessageBox.Show(this,outcome,operation+" • "+host);
+   if(action==0||action==1)confirmed=true;
+   ShowCommandNotice(this,confirmed?NoticeKind.Success:NoticeKind.Info,confirmed?"Команда успешно выполнена":"Команда отправлена",operation+" • "+host+"\r\n"+outcome);
   }catch(Exception ex){Failure(operation,host+" • "+(sent?"Результат не подтверждён. ":"")+ex.Message);}
   finally{tabs.Enabled=true;}
  }

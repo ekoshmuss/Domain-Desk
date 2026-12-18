@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Drawing;
@@ -71,7 +71,7 @@ partial class Desk {
   indicator.ForeColor=ok==true?Color.FromArgb(15,125,70):ok==false?Color.Firebrick:Color.SlateGray;
   indicator.Text=ok==true?"●  Сервер доступен":ok==false?"●  Сервер недоступен":active<0?"●  Контроллер не выбран":"●  Проверка сервера…";
  }
- class Notice:Form {protected override bool ShowWithoutActivation{get{return true;}}}
+ class Notice:Form {public Notice(){DoubleBuffered=true;}protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}} protected override bool ShowWithoutActivation{get{return true;}}}
  void ErrorNotice(string title,string detail){
   if(IsDisposed||Disposing)return;
   if(toast!=null&&!toast.IsDisposed)toast.Close();
@@ -84,7 +84,7 @@ partial class Desk {
   note.Controls.Add(new Label{Text=title,AutoEllipsis=true,ForeColor=Color.White,Font=new Font(Font,FontStyle.Bold),Left=20,Top=14,Width=width-70,Height=26});
   var body=new Label{Text=detail,ForeColor=Color.WhiteSmoke,Left=20,Top=46,Width=width-38,Height=height-54,AutoEllipsis=true,UseMnemonic=false};
   note.Controls.Add(body);
-  var close=Btn("×",32,delegate{note.Close();});close.Location=new Point(width-39,5);close.BackColor=note.BackColor;note.Controls.Add(close);
+  var close=Btn("×",32,delegate{note.Close();});close.SetBounds(width-43,10,32,32);close.AccessibleName="Закрыть";((SoftButton)close).Glyph="\uE711";close.BackColor=note.BackColor;note.Controls.Add(close);
   var timer=new Timer{Interval=10000};timer.Tick+=delegate{note.Close();};note.FormClosed+=delegate{timer.Dispose();};
   toast=note;note.Show();timer.Start();
  }
@@ -149,9 +149,3 @@ partial class Desk {
   menu.Show(selector,new Point(0,selector.Height));
  }
 }
-
-
-
-
-
-

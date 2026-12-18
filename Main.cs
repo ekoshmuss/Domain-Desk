@@ -16,6 +16,7 @@ partial class Desk {
  bool signOut;
  Desk(bool preview=false){
   Font=new Font("Segoe UI",10);Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1320,780);MinimumSize=new Size(956,600);
+  Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Shell();
   poll.Tick+=async delegate{await MonitorServer();};
   FormClosed+=delegate{poll.Dispose();if(toast!=null&&!toast.IsDisposed)toast.Close();};
@@ -86,7 +87,7 @@ partial class Desk {
    string host=list.Items[r].SubItems[1].Text;bool added=fav.Add(host);if(!added)fav.Remove(host);
    File.WriteAllLines(stars,fav);status.Text=host+(added?" добавлен в избранное":" удалён из избранного");if(index==3)render();else list.Invalidate();
   };
-  if(devices&&index!=7&&ShowTab(Grant.Favorites))bar.Add(index==3?"\uE738":"\uE710",index==3?"Удалить из избранного":"Добавить в избранное или убрать",mint,delegate{
+  if(index==3&&ShowTab(Grant.Favorites))bar.Add("\uE738","Удалить из избранного",mint,delegate{
    if(list.Selected<0){status.Text="Выберите компьютер в таблице";return;}toggle(list.Selected);
   });
   bar.Add("\uE72C","Обновить",lav,async delegate{if(index==2)render();else await RefreshAD();});
@@ -165,7 +166,7 @@ partial class Desk {
     detail+=" • "+selected.Key+" / "+selected.Value;
     args=RdpArguments(target,selected.Key,unattended);
    }else{
-    if(MessageBox.Show(this,"Войти по RDP на "+label+"? Локальный экран может заблокироваться.","Управление",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+    if(!ShowCommandNotice(this,NoticeKind.Confirm,"Подключиться по RDP?",label+"\r\nЛокальный экран может заблокироваться.","Подключиться"))return;
     args=RdpArguments(target,null,false);
    }
    Require(view?(Grant.View|(unattended?Grant.Unattended:Grant.Consent)):Grant.Control);

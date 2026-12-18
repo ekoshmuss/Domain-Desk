@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 using System.Drawing;
 partial class Desk{
@@ -12,6 +12,10 @@ partial class Desk{
   using(var f=new Desk(true)){
    f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-6000,-6000);f.ShowInTaskbar=false;f.Opacity=0;f.Show();
    f.Health(true);
+   foreach(var kind in new[]{NoticeKind.Confirm,NoticeKind.Success,NoticeKind.Force})using(var modal=new CommandNotice(kind,kind==NoticeKind.Success?"Команда успешно выполнена":kind==NoticeKind.Force?"Завершить сеансы пользователей?":"Перезагрузить компьютер?",kind==NoticeKind.Success?"Перезагрузить компьютер • work-02.corp.local\r\nWindows приняла команду.":"work-02.corp.local   /   192.0.2.6\r\nАктивные пользователи могут потерять несохранённые изменения.","Перезагрузить")){
+    modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
+    using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+kind+".png");}
+   }
    foreach(bool cmd in new[]{true,false})using(var modal=new ActionWindow("work-02.corp.local",cmd)){
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
     using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+(cmd?"actions":"connect")+".png");}
@@ -56,8 +60,3 @@ partial class Desk{
  }
 }
 class PreviewApp{[STAThread] static void Main(){Desk.Preview();}}
-
-
-
-
-
