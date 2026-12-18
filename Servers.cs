@@ -154,19 +154,24 @@ partial class Desk {
     if(hints!=null){values[1]=hints.GetValue("SuggestedDomain","").ToString();values[2]=hints.GetValue("SuggestedController","").ToString();}
    }
   }
-  string[] labels={"Название сервера   •   обязательно","Домен Active Directory","Контроллер   •   IP-адрес или DNS-имя","Доменная учётная запись","Пароль доменной учётной записи","Резервный DNS для компьютеров   •   IPv4"};
+  string[] labels={"Название сервера *","Домен Active Directory","Контроллер · IP или DNS-имя","Доменная учётная запись","Пароль доменной учётной записи","Резервный DNS · IPv4"};
+  string[] glyphs={"\uE968","\uE774","\uE839","\uE77B","\uE72E","\uE701"};
   var inputs=new TextBox[6];
-  for(int j=0;j<inputs.Length;j++){
-   int y=54+j*52;
-   fields.Controls.Add(new Label{Left=23,Top=y,BackColor=Color.White,Font=strong,ForeColor=ink,Text=labels[j],AutoSize=true});
-   inputs[j]=new TextBox{Left=25,Top=y+23,Width=420,Text=values[j],UseSystemPasswordChar=j==4,Font=normal,ForeColor=ink,BorderStyle=BorderStyle.FixedSingle};
-   fields.Controls.Add(inputs[j]);
+  var boxes=new EntryField[6];
+  var captions=new Label[6];
+  int[] order={0,1,2,5,3,4};
+  for(int k=0;k<order.Length;k++){
+   int j=order[k];
+   captions[j]=new Label{BackColor=Color.White,Font=strong,ForeColor=ink,Text=labels[j],TextAlign=ContentAlignment.MiddleLeft};
+   boxes[j]=new EntryField(glyphs[j],j==4){BackColor=Color.White,TabIndex=k};
+   inputs[j]=boxes[j].Value;inputs[j].Text=values[j];inputs[j].AccessibleName=labels[j];
+   fields.Controls.Add(captions[j]);fields.Controls.Add(boxes[j]);
   }
   TextBox alias=inputs[0],d=inputs[1],dc=inputs[2],u=inputs[3],p=inputs[4],ns=inputs[5];
   alias.MaxLength=48;
-  var mode=new CheckBox{Left=24,Top=373,BackColor=Color.White,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
-  var save=Btn("Проверить и сохранить",232,delegate{});save.Location=new Point(24,418);save.BackColor=aqua;
-  var message=new Label{Left=24,Top=465,Width=480,Height=68,Font=normal,BackColor=Color.White,ForeColor=blue,Text=fresh?"Введите данные подключения.":"Для смены названия пароль не нужен. Для изменения подключения введите доменный пароль."};
+  var mode=new CheckBox{TabIndex=6,BackColor=Color.White,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
+  var save=Btn("Проверить и сохранить",232,delegate{});save.TabIndex=7;save.BackColor=aqua;
+  var message=new Label{Font=normal,BackColor=Color.White,ForeColor=blue,Text=fresh?"* Укажите название, которое будет видно в списке серверов.":"Для смены названия пароль не нужен. Для изменения подключения введите доменный пароль."};
   Func<bool> renameOnly=()=>!fresh&&p.TextLength==0&&d.Text.Trim()==(item.Domain??"")&&dc.Text.Trim()==(item.Address??"")&&u.Text.Trim()==(item.Login??"")&&ns.Text.Trim()==(item.Dns??"")&&mode.Checked==item.Silent;
   Action refreshCaption=delegate{save.Text=renameOnly()?"Сохранить название":"Проверить и сохранить";};
   foreach(var input in inputs)input.TextChanged+=delegate{refreshCaption();};
@@ -180,17 +185,32 @@ partial class Desk {
    catch(Exception ex){message.Text=ex.Message;Failure("Ошибка проверки сети",ex.Message);}
    finally{tabs.Enabled=true;}
   });
-  test.Location=new Point(270,418);test.BackColor=lav;
+  test.TabIndex=8;test.BackColor=lav;
   fields.Controls.AddRange(new Control[]{mode,save,test,message});
-  LayoutScale(back);LayoutScale(title);LayoutScale(fields);
+  LayoutScale(back);LayoutScale(title);
   Action size=delegate{
    int width=Math.Max(Px(775),form.ClientSize.Width-Px(4)),left=Math.Min(Px(375),(int)(width*.333));
-   int margin=left+Px(22),height=Math.Max(Px(533),Math.Min(Px(685),form.ClientSize.Height-Px(98)));
+   int margin=left+Px(22),panelWidth=width-margin;
+   int cols=panelWidth>=Px(638)?2:1;
+   int gap=Px(20),cell=(panelWidth-Px(54)-(cols-1)*gap)/cols;
+   int step=Px(cols==2?89:71),top=Px(62)+step*(6/cols);
+   int height=Math.Max(Px(533),top+Px(191));
    var pos=form.AutoScrollPosition;
    card.SetBounds(pos.X,pos.Y+Px(86),left,height);
-   fields.SetBounds(pos.X+margin,pos.Y+Px(86),width-margin,height);
-   foreach(var field in inputs)field.Width=fields.Width-Px(56);
-   message.Width=fields.Width-Px(55);
+   fields.SetBounds(pos.X+margin,pos.Y+Px(86),panelWidth,height);
+   fields.SuspendLayout();
+   for(int k=0;k<order.Length;k++){
+    int j=order[k],x=Px(24)+(k%cols)*(cell+gap),y=Px(60)+(k/cols)*step;
+    captions[j].SetBounds(x+Px(2),y,cell-Px(2),Px(22));
+    boxes[j].SetBounds(x,y+Px(25),cell,Px(39));
+    var input=inputs[j];
+    input.SetBounds(Px(39),(boxes[j].Height-input.PreferredHeight)/2,cell-Px(52),input.PreferredHeight);
+   }
+   mode.Location=new Point(Px(25),top+Px(5));
+   save.SetBounds(Px(24),top+Px(48),Px(232),Px(40));
+   test.SetBounds(Px(270),top+Px(48),Px(177),Px(40));
+   message.SetBounds(Px(26),top+Px(104),panelWidth-Px(56),height-top-Px(118));
+   fields.ResumeLayout();
   };
   form.SizeChanged+=delegate{size();};size();alias.Focus();
   save.Click+=async delegate{

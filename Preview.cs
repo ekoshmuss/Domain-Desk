@@ -40,10 +40,10 @@ partial class Desk{
    foreach(var pair in f.stateCache)if(pair.Value.Session==""){var sample=new SessionInfo();sample.Add(8,"Console",0,"user"+pair.Key.Split('.')[0].Split('-')[1]);pair.Value.SetSession(sample);}
    for(int n=0;n<8;n++)f.people.Add(new[]{"Пользователь "+(n+1),"user"+n,"Офис","user"+n+"@example.test","",n%3==1?"514":"512"});
    f.status.Text="Компьютеров    48      Пользователей    125      •      Просмотр с согласием";
-   foreach(int i in new[]{0,1,4,5,6,7,8,9,10,11,12,13}){
-    f.ClientSize=i==12?new Size(1920,1010):i==13?new Size(2540,1340):i==6||i==9?new Size(Px(964),Px(600)):new Size(Px(1350),Px(785));
-    int tag=i>=12?0:i==10?8:i==11?5:i==6?0:i==4?4:i==5?5:i==7||i==9?6:i==8?7:i;f.tabs.SelectedTab=f.tabs.TabPages.Find(t=>(int)t.Tag==tag);f.RenderCurrent();
-    if(i==11)f.OpenEditor(0);
+   foreach(int i in new[]{0,1,4,5,6,7,8,9,10,11,12,13,14}){
+    f.ClientSize=i==12?new Size(1920,1010):i==13?new Size(2540,1340):i==6||i==9||i==14?new Size(Px(964),Px(600)):new Size(Px(1350),Px(785));
+    int tag=i==14?5:i>=12?0:i==10?8:i==11?5:i==6?0:i==4?4:i==5?5:i==7||i==9?6:i==8?7:i;f.tabs.SelectedTab=f.tabs.TabPages.Find(t=>(int)t.Tag==tag);f.RenderCurrent();
+    if(i==11||i==14)f.OpenEditor(0);
     if(i==7||i==9){
      int k=0;
      foreach(var server in servers){

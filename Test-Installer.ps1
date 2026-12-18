@@ -14,6 +14,25 @@ using System.Windows.Forms;
 partial class Setup{
  [STAThread] static void TestMain(){
   if(Path.GetDirectoryName(link)!=home.TrimEnd('\\')||Path.GetDirectoryName(desktopLink)!=home.TrimEnd('\\')||!key.EndsWith("$($test.Name)"))throw new Exception("Isolation");
+  Application.EnableVisualStyles();
+  using(var form=new Wizard()){
+   form.Opacity=0;form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new System.Drawing.Point(-6000,-6000);
+   form.Show();
+   var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+   Func<string,Control> element=n=>(Control)typeof(Wizard).GetField(n,flags).GetValue(form);
+   var next=(Button)element("next");
+   next.PerformClick();
+   var agree=(CheckBox)element("agree");
+   if(next.Enabled||!agree.Visible||element("agreement").Bottom>agree.Top||agree.Bottom>element("hint").Top||element("hint").Bottom>element("navigation").Top)throw new Exception("Agreement overlap");
+   element("terms").Text+=new string('x',2500);
+   Application.DoEvents();
+   agree.Checked=true;
+   if(!next.Visible||!next.Enabled||!next.Parent.ClientRectangle.Contains(next.Bounds))throw new Exception("Agreement next");
+   next.PerformClick();
+   if(!element("desktop").Visible)throw new Exception("Shortcut page");
+   form.Close();
+  }
+  Console.WriteLine("Agreement, navigation and acceptance OK");
   foreach(bool a in new[]{true,false})foreach(bool b in new[]{true,false}){
    Install(a,b);
    if(File.Exists(link)!=a||File.Exists(desktopLink)!=b)throw new Exception("Choice");

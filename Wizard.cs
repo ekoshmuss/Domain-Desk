@@ -44,6 +44,9 @@ partial class Setup {
   static readonly Font text=new Font("Segoe UI",10),bold=new Font("Segoe UI",10,FontStyle.Bold),heading=new Font("Segoe UI",17,FontStyle.Bold);
   readonly string[] steps={"Приветствие","Соглашение","Ярлыки","Завершение"};
   readonly Label title=new Label(),body=new Label(),hint=new Label();
+  readonly Panel agreement=new Panel{AutoScroll=true,BackColor=Color.White};
+  readonly Label terms=new Label{AutoSize=true,MaximumSize=new Size(416,0),Left=12,Top=10,UseMnemonic=false};
+  readonly Panel navigation=new Panel();
   readonly CheckBox agree=new CheckBox(),start=new CheckBox(),desktop=new CheckBox(),launch=new CheckBox();
   readonly Button next=new StepButton(),back=new StepButton(),cancel=new StepButton();
   int step;
@@ -68,15 +71,18 @@ partial class Setup {
    title.Font=heading;title.SetBounds(247,39,492,48);body.SetBounds(250,103,460,194);
    hint.SetBounds(250,301,460,74);hint.ForeColor=purple;
    foreach(var item in new[]{title,body,hint}){item.UseMnemonic=false;Controls.Add(item);}
+   agreement.SetBounds(250,98,462,193);
+   agreement.Controls.Add(terms);Controls.Add(agreement);
+   navigation.SetBounds(238,378,492,80);Controls.Add(navigation);
    agree.Text="Я принимаю условия пользовательского соглашения";
    start.Text="В меню «Пуск»";desktop.Text="На рабочем столе";launch.Text="Запустить DomainDesk";
    start.Checked=!File.Exists(exe)||File.Exists(link);desktop.Checked=File.Exists(desktopLink);launch.Checked=true;
    foreach(var item in new[]{agree,start,desktop,launch}){
-    item.SetBounds(250,item==agree?297:item==desktop?219:171,466,38);item.Font=bold;Controls.Add(item);
+    item.SetBounds(250,item==agree?296:item==desktop?219:171,466,38);item.Font=bold;Controls.Add(item);
    }
-   agree.CheckedChanged+=delegate{if(step==1)next.Enabled=agree.Checked;};
-   cancel.Text="Отмена";back.Text="Назад";cancel.SetBounds(244,395,104,42);back.SetBounds(450,395,108,42);next.SetBounds(571,395,142,42);
-   foreach(var b in new[]{cancel,back,next}){b.BackColor=Color.White;b.ForeColor=purple;Controls.Add(b);}
+   agree.CheckedChanged+=delegate{if(step==1)UpdateAgreement();};
+   cancel.Text="Отмена";back.Text="Назад";cancel.SetBounds(6,17,104,42);back.SetBounds(212,17,108,42);next.SetBounds(333,17,142,42);
+   foreach(var b in new[]{cancel,back,next}){b.BackColor=Color.White;b.ForeColor=purple;navigation.Controls.Add(b);}
    next.ForeColor=Color.White;cancel.Click+=delegate{Close();};back.Click+=delegate{ShowStep(step-1);};
    next.Click+=delegate{
     if(step==3){if(launch.Checked)try{Restart();}catch(Exception e){hint.Text=e.Message;return;}Close();return;}
@@ -92,20 +98,25 @@ partial class Setup {
    };
    AcceptButton=next;CancelButton=cancel;ShowStep(0);
   }
+  void UpdateAgreement(){
+   next.Enabled=agree.Checked;
+   hint.Text=agree.Checked?"Условия приняты. Нажмите «Далее».":"Для продолжения примите условия соглашения.";
+  }
   void ShowStep(int page){
    SuspendLayout();step=page;
    agree.Visible=step==1;start.Visible=desktop.Visible=step==2;launch.Visible=step==3;
    back.Visible=step==1||step==2;cancel.Visible=step!=3;next.Enabled=step!=1||agree.Checked;
    next.Text=step==3?"Готово":step==2?"Установить":"Далее  ›";next.BackColor=step==3?green:purple;
    title.Text=new[]{"Добро пожаловать в DomainDesk","Пользовательское соглашение","Где создать ярлыки?","Установка завершена"}[step];
-   body.Height=step==1?185:step==0?175:65;
-   hint.Top=step==1?342:step==0?278:step==3?242:280;hint.ForeColor=purple;
+   agreement.Visible=step==1;body.Visible=step!=1;
+   body.Height=step==0?165:65;
+   hint.Top=step==1?342:step==0?278:step==3?242:280;hint.Height=373-hint.Top;hint.ForeColor=purple;
    if(step==0){
     body.Text="Версия "+BuildInfo.Version+"    •    Год выпуска "+releaseYear+"\r\n\r\nМастер установит DomainDesk для текущего пользователя Windows. Вы сможете управлять компьютерами домена, проверять их состояние и подключаться по RDP.";
     hint.Text="Перед установкой закройте DomainDesk. Существующие настройки и учётные записи сохранятся.";
    }else if(step==1){
-    body.Text="DomainDesk создан для личного использования. Приложение помогает системному администратору следить за состоянием компьютеров сотрудников, поддерживать их стабильную работу и дистанционно устранять неполадки в локальной сети.\r\n\r\nИспользуйте приложение только с разрешения владельца системы и в пределах своих полномочий. Устанавливая DomainDesk, вы берёте на себя ответственность за свои действия и их последствия.";
-    hint.Text="Для продолжения примите условия соглашения.";
+    terms.Text="DomainDesk создан для личного использования. Приложение помогает системному администратору следить за состоянием компьютеров сотрудников, поддерживать их стабильную работу и дистанционно устранять неполадки в локальной сети.\r\n\r\nИспользуйте приложение только с разрешения владельца системы и в пределах своих полномочий. Устанавливая DomainDesk, вы берёте на себя ответственность за свои действия и их последствия.";
+    agreement.AutoScrollPosition=Point.Empty;UpdateAgreement();
    }else if(step==2){
     body.Text="Выберите, откуда будет удобно запускать DomainDesk. Можно отметить оба варианта.";
     hint.Text="Папка установки\r\n"+home;
