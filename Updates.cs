@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -74,10 +75,39 @@ partial class Desk {
   if(!VerifyPackage(r,data,sig))throw new InvalidDataException("Подпись обновления недействительна. Установка отменена.");
   return data;
  }
+ static readonly string installDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk");
+ static void ClearOldInstallers(){
+  try{
+   if(!Directory.Exists(installDir))return;
+   foreach(string file in Directory.GetFiles(installDir,"DomainDesk-update-*.exe")){
+    Guid id;
+    if(File.GetLastWriteTimeUtc(file)<DateTime.UtcNow.AddMinutes(-5)&&Guid.TryParseExact(Path.GetFileNameWithoutExtension(file).Substring("DomainDesk-update-".Length),"N",out id))
+     try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
+   }
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ static void BeginUpgrade(Release r,byte[] bytes){
+  if(r.Number<=new Version(BuildInfo.Version))throw new InvalidDataException("Устаревший выпуск.");
+  string file=Path.Combine(installDir,"DomainDesk-update-"+Guid.NewGuid().ToString("N")+".exe");
+  using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+   output.Write(bytes,0,bytes.Length);output.Flush(true);
+  }
+  // Keep the verified file locked against replacement until Windows loads it.
+  using(var locked=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)){
+   if(!File.ReadAllBytes(file).SequenceEqual(bytes))throw new InvalidDataException("Файл обновления изменился.");
+   if(new Version(FileVersionInfo.GetVersionInfo(file).FileVersion).ToString(3)!=r.Number.ToString())
+    throw new InvalidDataException("Версия установщика не совпадает с выпуском.");
+   using(var self=Process.GetCurrentProcess())
+   using(var setup=Process.Start(new ProcessStartInfo(file,"--update "+self.Id){UseShellExecute=false,WorkingDirectory=installDir})){
+    if(setup==null)throw new IOException("Не удалось запустить обновление.");
+   }
+  }
+ }
  static Form Offer(string version){
   var f=new Form{Text="Обновление DomainDesk",StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,BackColor=paper,ClientSize=new Size(455,218)};
   f.Controls.Add(new Label{Text="Доступна новая версия",Font=big,AutoSize=true,Left=23,Top=20,ForeColor=blue});
   f.Controls.Add(new Label{Text="Текущая версия    "+BuildInfo.Version+"\nДоступная версия    "+version,Font=normal,Left=27,Top=73,AutoSize=true,ForeColor=ink});
+  f.Controls.Add(new Label{Text="Приложение обновится и перезапустится автоматически.",Left=27,Top=119,AutoSize=true,Font=mini,ForeColor=ink});
   var ok=Btn("Обновить",155,delegate{f.DialogResult=DialogResult.OK;});
   var cancel=Btn("Отмена",125,delegate{f.DialogResult=DialogResult.Cancel;});
   ok.Location=new Point(27,151);cancel.Location=new Point(197,151);cancel.BackColor=lav;
@@ -104,17 +134,17 @@ partial class Desk {
     if(r.Number<=new Version(BuildInfo.Version)){msg.Text="Установлена актуальная версия "+BuildInfo.Version+".";return;}
     msg.Text="Доступна версия "+r.Number+".";
     using(var dialog=Offer(r.Number.ToString()))if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+    if(!String.Equals(Application.ExecutablePath,Path.Combine(installDir,"DomainDesk.exe"),StringComparison.OrdinalIgnoreCase)||!File.Exists(Path.Combine(installDir,"Uninstall.exe")))
+     throw new IOException("Автообновление доступно в установленной версии. Откройте DomainDesk через меню «Пуск».");
+    Enabled=false;UseWaitCursor=true;
     msg.Text="Загружаем установщик и проверяем подпись…";
     var bytes=await Task.Run(()=>GetUpdate(r));
     if(page.IsDisposed)return;
-    using(var save=new SaveFileDialog{Title="Сохранить проверенное обновление",FileName="DomainDesk-Setup-"+r.Number+".exe",Filter="Установщик Windows (*.exe)|*.exe"}){
-     if(save.ShowDialog(this)!=DialogResult.OK){msg.Text="Сохранение отменено.";return;}
-     File.WriteAllBytes(save.FileName,bytes);
-     msg.Text="Подпись проверена. Закройте DomainDesk и запустите установщик.\n"+save.FileName;
-    }
+    msg.Text="Обновляем DomainDesk…";
+    BeginUpgrade(r,bytes);
+    Close();
    }catch(Exception ex){if(!page.IsDisposed)msg.Text="Ошибка обновления. "+ex.Message;}
-   finally{if(!check.IsDisposed)check.Enabled=true;}
+   finally{if(!IsDisposed){Enabled=true;UseWaitCursor=false;}if(!check.IsDisposed)check.Enabled=true;}
   };
  }
 }
-

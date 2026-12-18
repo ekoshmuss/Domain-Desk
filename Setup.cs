@@ -4,7 +4,7 @@ using System.Reflection;
 using System.Windows.Forms;
 using System.Diagnostics;
 using Microsoft.Win32;
-class Setup {
+partial class Setup {
  const string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DomainDesk";
  static string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk");
  static string exe=Path.Combine(home,"DomainDesk.exe"), remove=Path.Combine(home,"Uninstall.exe");
@@ -15,6 +15,7 @@ class Setup {
  }
  [STAThread] static int Main(string[] args){
   try{
+   if(args.Length==2&&args[0]=="--update")return Upgrade(Int32.Parse(args[1]));
    if(args.Length==1&&args[0]=="--verify"){
     string tmp=Path.GetTempFileName();
     try{Extract(tmp);return System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(tmp),File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DomainDesk.exe")))?0:1;}finally{File.Delete(tmp);}
@@ -40,4 +41,3 @@ class Setup {
   }catch(Exception e){MessageBox.Show(e.Message,"DomainDesk");return 1;}
  }
 }
-

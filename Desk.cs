@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
@@ -28,6 +28,7 @@ partial class Desk : Form {
   b.FlatAppearance.BorderSize=0;b.Click+=click;return b;
  }
  [STAThread] static void Main(){
+  ClearOldInstallers();
   Application.EnableVisualStyles();
   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
   Application.ThreadException+=(s,e)=>{
