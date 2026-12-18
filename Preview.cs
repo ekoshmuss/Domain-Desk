@@ -9,6 +9,13 @@ partial class Desk{
   foreach(string name in new[]{"Северный филиал","Склад","Резервный сервер","Южный филиал"})servers.Add(new Server{Title=name,Domain=domain,Address="dc0"+(servers.Count+1)+".corp.local",Login=user});
   current=new Operator{Name=localName,Rights=Grant.All};accounts.Add(current);
   foreach(string s in new[]{"Мария","Дмитрий","Ирина","Андрей","Алина","Александр","Антон"})accounts.Add(new Operator{Name=s,Rights=Grant.View|Grant.Consent|(accounts.Count%2==0?Grant.Control:0)});
+  foreach(AccessMode mode in Enum.GetValues(typeof(AccessMode))){
+   using(var dialog=new AccessWindow(mode)){
+    if(mode==AccessMode.Code)dialog.Build(mode,"admin","ABCD-1234-ABCD-1234-ABCD-1234-ABCD-1234");
+    dialog.StartPosition=FormStartPosition.Manual;dialog.Location=new Point(-6000,-6000);dialog.Opacity=0;dialog.ShowInTaskbar=false;dialog.Show();dialog.PerformLayout();
+    using(var bmp=new Bitmap(dialog.Width,dialog.Height)){dialog.DrawToBitmap(bmp,new Rectangle(0,0,dialog.Width,dialog.Height));bmp.Save("preview-login-"+mode+".png");}
+   }
+  }
   using(var f=new Desk(true)){
    f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-6000,-6000);f.ShowInTaskbar=false;f.Opacity=0;f.Show();
    f.Health(true);

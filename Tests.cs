@@ -164,11 +164,49 @@ partial class Desk {
    if(!WithoutConsent||WithConsent)throw new Exception("Consent permissions");
    silent=false;if(ViewAvailable)throw new Exception("Server restriction");
    Unlock(File.ReadAllBytes(config),"newlogin","local-test");
+   var originalCode=NewCode();
+   var adminRecovery=RecoveryPath(current);
+   string readerRecovery=RecoveryPath(accounts[1]);
+   try{
+    ProtectRecovery(current,"local-test",originalCode);
+    RememberLogin("local-test");
+    current=null;
+    if(!ResumeLogin()||!current.Admin||servers.Count!=5)throw new Exception("Admin resume");
+    ForgetLogin();
+    if(ResumeLogin())throw new Exception("Logout did not clear ticket");
+    var newCode=NewCode();
+    ProtectRecovery(current,"local-test",newCode);
+    try{ResetPassword("newlogin",originalCode,"invalid-reset");throw new Exception("Old code accepted");}catch(CryptographicException){}
+    var before=File.ReadAllBytes(config);
+    try{ResetPassword("reader",newCode,"invalid-reset");throw new Exception("Cross-account recovery");}catch(CryptographicException){}
+    if(!System.Linq.Enumerable.SequenceEqual(before,File.ReadAllBytes(config)))throw new Exception("Changed after invalid code");
+    RememberLogin("local-test");
+    var stale=File.ReadAllBytes(TicketPath);
+    ResetPassword("newlogin",newCode.ToLowerInvariant().Replace("-",""),"renewed-admin");
+    if(ResumeLogin()||!current.Admin||servers.Count!=5)throw new Exception("Admin reset");
+    File.WriteAllBytes(TicketPath,stale);
+    if(ResumeLogin())throw new Exception("Stale login");
+    try{ResetPassword("newlogin",newCode,"invalid-reset");throw new Exception("Reused code");}catch(CryptographicException){}
+    try{Unlock(File.ReadAllBytes(config),"newlogin","local-test");throw new Exception("Old password");}catch(CryptographicException){}
+    Unlock(File.ReadAllBytes(config),"reader","changed-test");
+    var readerCode=NewCode();
+    ProtectRecovery(current,"changed-test",readerCode);
+    var flagsBefore=current.Rights;
+    ResetPassword("reader",readerCode,"new-reader");
+    if(current.Admin||current.Rights!=flagsBefore||servers.Count!=5)throw new Exception("Reader reset");
+    RememberLogin("new-reader");
+    if(!ResumeLogin()||current.Admin)throw new Exception("Operator resume");
+    Unlock(File.ReadAllBytes(config),"newlogin","renewed-admin");
+    ChangeAccounts(accounts[1],NewOperator("reader","newer-reader",flagsBefore));
+    if(ResumeLogin())throw new Exception("Ticket after administrator reset");
+    Unlock(File.ReadAllBytes(config),"newlogin","renewed-admin");
+    Console.WriteLine("Login tickets, logout, code rotation, reset, stale token rejection and role preservation OK");
+   }finally{File.Delete(adminRecovery);File.Delete(readerRecovery);ForgetLogin();}
    ChangeAccounts(accounts[1],null);
-   try{Unlock(File.ReadAllBytes(config),"reader","changed-test");throw new Exception("Removed user");}catch(CryptographicException){}
+   try{Unlock(File.ReadAllBytes(config),"reader","newer-reader");throw new Exception("Removed user");}catch(CryptographicException){}
    Console.WriteLine("Operator login, passwords, roles, menus, settings, consent restrictions and removal OK");
    Commit(new System.Collections.Generic.List<Server>(),-1);
-   Unlock(File.ReadAllBytes(config),"newlogin","local-test");
+   Unlock(File.ReadAllBytes(config),"newlogin","renewed-admin");
    if(active!=-1||domain!=""||servers.Count!=0)throw new Exception("Removal");
    Console.WriteLine("Five profiles, limit, switching, deletion, indicator OK");
    Console.WriteLine("Registration, login rejection, offline settings, profile update, migration OK");

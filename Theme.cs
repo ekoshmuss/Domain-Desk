@@ -116,7 +116,7 @@ partial class Desk {
    if(!app.tabs.Enabled||e.Button!=MouseButtons.Left)return;
    int i=Hit(e.Y);
    if(i==-2){app.ToggleRail();}
-   else if(i==-3&&e.X>Width-53){Record("Выход",localName);app.signOut=true;app.Close();}
+   else if(i==-3&&e.X>Width-53){ForgetLogin();Record("Выход",localName);app.signOut=true;app.Close();}
    else if(i>=0)app.tabs.SelectedIndex=i;
   }
  }

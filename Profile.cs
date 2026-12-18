@@ -104,46 +104,6 @@ partial class Desk {
    }
   }
  }
- static bool Login(){
-  if(!File.Exists(config)&&!Credentials(true,File.Exists(legacy)))return false;
-  return Credentials(false,false);
- }
- static bool Credentials(bool create,bool migrate){
-  using(var f=new Form{Text="DomainDesk",BackColor=Color.White,Font=new Font("Segoe UI",10),ClientSize=new Size(490,create&&!migrate?402:332),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false}){
-   f.Controls.Add(new Label{Text=create?"Создание локального входа":"Вход в DomainDesk",AutoSize=true,Left=24,Top=20,Font=new Font("Segoe UI",17,FontStyle.Bold),ForeColor=blue});
-   f.Controls.Add(new Label{Text=migrate?"Задайте логин и введите прежний пароль приложения.":create?"Создайте учётную запись администратора приложения.":"Введите данные учётной записи приложения.",AutoSize=true,Left=28,Top=68});
-   int y=108;
-   Func<string,bool,TextBox> field=(caption,mask)=>{
-    f.Controls.Add(new Label{Left=28,Top=y,AutoSize=true,Text=caption});
-    var t=new TextBox{Left=30,Top=y+24,Width=430,UseSystemPasswordChar=mask};f.Controls.Add(t);y+=68;return t;
-   };
-   var login=field("Логин",false);login.MaxLength=64;
-   var pass=field(create&&!migrate?"Пароль приложения (от 8 символов)":"Пароль приложения",true);
-   var repeat=create&&!migrate?field("Повторите пароль",true):null;
-   var ok=Btn(create?"Сохранить и перейти ко входу":"Войти",430,delegate{});
-   ok.Location=new Point(30,y+8);f.Controls.Add(ok);f.AcceptButton=ok;
-   f.FormClosing+=(s,e)=>{if(!ok.Enabled)e.Cancel=true;};
-   ok.Click+=async delegate{
-    string name=login.Text.Trim(),password=pass.Text;
-    try{
-     if(name.Length==0||password.Length==0)throw new Exception("Введите логин и пароль.");
-     if(repeat!=null&&(password.Length<8||password!=repeat.Text))throw new Exception("Проверьте длину и совпадение паролей.");
-     foreach(Control c in f.Controls)c.Enabled=false;
-     await Task.Run(()=>{
-      if(migrate){Unlock(File.ReadAllBytes(legacy),name,password,true);Save(true);}
-      else if(create)Register(name,password);
-      else {Unlock(File.ReadAllBytes(config),name,password);Record("Вход",localName);}
-     });
-     ok.Enabled=true;f.DialogResult=DialogResult.OK;
-    }catch(Exception ex){
-     foreach(Control c in f.Controls)c.Enabled=true;
-     pass.Clear();if(repeat!=null)repeat.Clear();pass.Focus();
-     MessageBox.Show(f,ex is CryptographicException?"Неверный логин или пароль приложения.":ex.Message,"DomainDesk");
-    }
-   };
-   LoginTheme(f);return f.ShowDialog()==DialogResult.OK;
-  }
- }
  [StructLayout(LayoutKind.Sequential)]struct Startup{public int cb;public IntPtr reserved,desktop,title;public int x,y,w,h,cx,cy,fill,flags;public short show,len;public IntPtr data,input,output,error;}
  [StructLayout(LayoutKind.Sequential)]struct Proc{public IntPtr process,thread;public int pid,tid;}
  [DllImport("advapi32.dll",CharSet=CharSet.Unicode,SetLastError=true)]

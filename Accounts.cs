@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -71,6 +71,10 @@ partial class Desk {
    UnlockLegacy(data,name,password,migrate);
    InitializeAdmin(localName,password);savedImage=migrate?null:data;return;
   }
+  UnlockWith(data,name,op=>Key(password,op.Salt));
+ }
+ static void UnlockWith(byte[] data,string name,Func<Operator,byte[]> derive){
+  if(!data.Take(magic.Length).SequenceEqual(magic))throw new CryptographicException();
   using(var b=new BinaryReader(new MemoryStream(data))){
    b.ReadBytes(magic.Length);
    int n=b.ReadInt32();if(n<1||n>data.Length/32)throw new InvalidDataException();
@@ -82,7 +86,10 @@ partial class Desk {
    }
    var op=users.SingleOrDefault(x=>String.Equals(x.Name,name,StringComparison.OrdinalIgnoreCase));
    if(op==null)throw new CryptographicException();
-   var key=ProtectedData.Unprotect(op.Wrapped,Key(password,op.Salt),DataProtectionScope.CurrentUser);
+   var derived=derive(op);
+   byte[] key;
+   try{key=ProtectedData.Unprotect(op.Wrapped,derived,DataProtectionScope.CurrentUser);}
+   finally{Array.Clear(derived,0,derived.Length);}
    int offset=(int)b.BaseStream.Position;
    using(var r=new BinaryReader(new MemoryStream(ProtectedData.Unprotect(b.ReadBytes(data.Length-offset),key,DataProtectionScope.CurrentUser)))){
     using(var sha=SHA256.Create())if(!sha.ComputeHash(data,0,offset).SequenceEqual(r.ReadBytes(32)))throw new CryptographicException();
@@ -195,6 +202,3 @@ partial class Desk {
   page.Controls.Add(list);page.Controls.Add(bar);tabs.Add(page);bar.Fit();renders[4]=render;render();
  }
 }
-
-
-
