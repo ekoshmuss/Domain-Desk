@@ -22,7 +22,7 @@ partial class Setup {
     try{Extract(tmp);return System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(tmp),File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DomainDesk.exe")))?0:1;}finally{File.Delete(tmp);}
    }
    if(args.Length==1&&args[0]=="/remove"){
-    if(MessageBox.Show("Удалить DomainDesk? Профиль и журнал сохранятся в %LocalAppData%\\DomainDesk.","DomainDesk",MessageBoxButtons.YesNo)!=DialogResult.Yes)return 0;
+    if(!Wizard.Prompt(true,"Программа и её ярлыки будут удалены. Профиль, настройки и журнал сохранятся на этом компьютере."))return 0;
     File.Delete(exe);RemoveShortcut(link);RemoveShortcut(desktopLink);Registry.CurrentUser.DeleteSubKeyTree(key,false);
     if(File.Exists(remove))File.Move(remove,Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".tmp"));
     if(Directory.Exists(home)&&Directory.GetFileSystemEntries(home).Length==0)Directory.Delete(home);
@@ -30,6 +30,6 @@ partial class Setup {
    }
    using(var wizard=new Wizard())wizard.ShowDialog();
    return 0;
-  }catch(Exception e){MessageBox.Show(e.Message,"DomainDesk");return 1;}
+  }catch(Exception e){Wizard.Prompt(false,e.Message);return 1;}
  }
 }

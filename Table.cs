@@ -35,7 +35,7 @@ partial class Desk{
   }
   public void SetNetwork(string filter){NetworkFilter=filter;HeaderChanged();}
   void NetworkMenu(int x){
-   var menu=new ContextMenuStrip{Font=normal,ForeColor=ink};
+   var menu=new DeskMenu{Font=normal,ForeColor=ink};
    foreach(var name in new[]{"Все"}.Concat(networkNames)){
     string filter=name=="Все"?"":name;
     var option=new ToolStripMenuItem(name){Checked=filter==NetworkFilter};
@@ -255,9 +255,9 @@ partial class Desk{
    int Width=Dip(this.Width),Height=Dip(this.Height);if(Math.Abs(Dip(e.Y)-Height/2)>22)return;
    if(Dip(e.X)>Width-29)Search.Clear();
    else if(Dip(e.X)>Width-55&&Choices.Length>0){
-    var menu=new ContextMenuStrip();
+    var menu=new DeskMenu();
     for(int i=0;i<Choices.Length;i++){int k=i;menu.Items.Add(Choices[i],null,delegate{Mode=k;Invalidate();if(Changed!=null)Changed();});}
-    menu.Show(this,e.Location);
+    menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};menu.Show(this,e.Location);
    }else if(Dip(e.X)>Width-sw)Search.Focus();
    else if(seg>=165&&Dip(e.X)>=start&&Dip(e.X)<start+seg){Mode=Math.Min(Choices.Length-1,(Dip(e.X)-start)*Choices.Length/seg);Invalidate();if(Changed!=null)Changed();}
   }

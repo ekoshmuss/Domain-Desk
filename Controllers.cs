@@ -89,7 +89,7 @@ partial class Desk {
   note.Controls.Add(body);
   var close=Btn("×",32,delegate{note.Close();});close.SetBounds(width-Px(43),Px(10),Px(32),Px(32));close.AccessibleName="Закрыть";((SoftButton)close).Glyph="\uE711";close.BackColor=note.BackColor;note.Controls.Add(close);
   var timer=new Timer{Interval=10000};timer.Tick+=delegate{note.Close();};note.FormClosed+=delegate{timer.Dispose();};
-  toast=note;note.Show();timer.Start();
+  RoundWindow(note);toast=note;note.Show();timer.Start();
  }
  void Failure(string title,string detail){
   status.Text=title+"  •  "+detail;
@@ -133,7 +133,7 @@ partial class Desk {
   await RefreshAD();
  }
  void Choose(object sender,EventArgs e){
-  var menu=new ContextMenuStrip{Font=Font};
+  var menu=new DeskMenu{MinimumSize=new Size(Math.Max(Px(238),((Control)sender).Width),0)};
   for(int i=0;i<servers.Count;i++){
    int index=i;
    var item=new ToolStripMenuItem(servers[i].Name.Replace("&","&&")){Checked=i==active};

@@ -63,6 +63,23 @@ partial class Setup {
     if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(5,5,Width-10,Height-10));
    }
   }
+  public static bool Prompt(bool removeApp,string message){
+   using(var form=new Form{Text="DomainDesk",Font=text,BackColor=lavender,ForeColor=ink,FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(498,262),StartPosition=FormStartPosition.CenterScreen}){
+    var head=new Label{Text=removeApp?"Удалить DomainDesk?":"Ошибка установки",Font=bold,ForeColor=Color.White,BackColor=purple,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(23,0,0,0),Dock=DockStyle.Top,Height=55};
+    var panel=new Panel{Left=23,Top=75,Width=452,Height=100,AutoScroll=true};
+    panel.Controls.Add(new Label{Text=message,UseMnemonic=false,AutoSize=true,MaximumSize=new Size(425,0)});
+    var cancel=new StepButton{Text=removeApp?"Отмена":"Закрыть",BackColor=Color.White,ForeColor=purple,DialogResult=DialogResult.Cancel};
+    cancel.SetBounds(removeApp?24:172,197,154,41);
+    var yes=new StepButton{Text="Удалить",BackColor=Color.FromArgb(190,49,68),ForeColor=Color.White,DialogResult=DialogResult.Yes,Visible=removeApp};
+    yes.SetBounds(305,197,169,41);
+    form.Controls.AddRange(new Control[]{head,panel,cancel,yes});form.CancelButton=cancel;form.ActiveControl=cancel;
+    using(var p=new GraphicsPath()){
+     p.AddArc(0,0,32,32,180,90);p.AddArc(466,0,32,32,270,90);p.AddArc(466,230,32,32,0,90);p.AddArc(0,230,32,32,90,90);
+     p.CloseFigure();form.Region=new Region(p);
+    }
+    return form.ShowDialog()==DialogResult.Yes;
+   }
+  }
   public Wizard(){
    Text="Установка DomainDesk "+BuildInfo.Version;ClientSize=new Size(756,465);
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);

@@ -252,51 +252,67 @@ partial class Desk {
  }
  Nic NetworkForm(string host,List<Nic> adapters){
   if(adapters.Count==0)throw new Exception("Нет доступных сетевых адаптеров IPv4.");
-  using(var f=new Form{Text="Сменить IP-адрес • "+host,ClientSize=new Size(560,410),FormBorderStyle=FormBorderStyle.FixedDialog,Font=normal,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent}){
-   var drop=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Left=25,Top=50,Width=510,DropDownWidth=710};
-   f.Controls.Add(new Label{Text="Сетевой адаптер",AutoSize=true,Left=24,Top=22});
-   var dhcp=new CheckBox{Text="Получать IPv4 автоматически по DHCP",AutoSize=true,Left=25,Top=92};
-   f.Controls.AddRange(new Control[]{drop,dhcp});foreach(var nic in adapters)drop.Items.Add(nic);
-   var fields=new TextBox[3];int top=136;
-   for(int i=0;i<3;i++){
-    f.Controls.Add(new Label{Text=new[]{"IPv4","Маска подсети","Основной шлюз"}[i],Left=24,Top=top+3,AutoSize=true});
-    fields[i]=new TextBox{Left=192,Top=top,Width=341};f.Controls.Add(fields[i]);top+=43;
-   }
-   dhcp.CheckedChanged+=delegate{foreach(var field in fields)field.Enabled=!dhcp.Checked;};
-   drop.SelectedIndexChanged+=delegate{var nic=(Nic)drop.SelectedItem;fields[0].Text=nic.IP;fields[1].Text=nic.Mask;fields[2].Text=nic.Gateway;dhcp.Checked=nic.Dhcp;};
-   drop.SelectedIndex=0;
-   f.Controls.Add(new Label{Text="При смене IP связь может прерваться до установки шлюза. DNS не меняется. Убедитесь, что новый адрес свободен.",Left=24,Top=269,Width=510,Height=59});
-   Nic answer=null;
-   var go=Btn("Продолжить",175,delegate{
-    var nic=(Nic)drop.SelectedItem;
-    var change=new Nic{Mac=nic.Mac,Path=nic.Path,IP=fields[0].Text.Trim(),Mask=fields[1].Text.Trim(),Gateway=fields[2].Text.Trim(),Dhcp=dhcp.Checked};
-    try{ValidateIP(change);}catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);return;}
-    answer=change;f.DialogResult=DialogResult.OK;
-   });go.Location=new Point(358,345);f.Controls.Add(go);DialogTheme(f);
-   return f.ShowDialog(this)==DialogResult.OK?answer:null;
+  using(var f=NetworkDialog(host,adapters)){
+   return f.ShowDialog(this)==DialogResult.OK?(Nic)f.Tag:null;
   }
  }
+ Popup NetworkDialog(string host,List<Nic> adapters){
+   var f=new Popup("Сменить IP-адрес • "+host,"\uE701",560,466);
+   var drop=Btn("",510,delegate{});drop.SetBounds(25,98,510,38);drop.BackColor=blue;
+   f.Caption("Сетевой адаптер",26,67,510,26,strong,ink);
+   var dhcp=new Tick{Text="Получать IPv4 автоматически по DHCP",Width=510,Height=26,Left=25,Top=149};
+   f.Controls.AddRange(new Control[]{drop,dhcp});
+   var fields=new TextBox[3];
+   fields[0]=f.Field("IPv4","\uE839",25,188,246);
+   fields[1]=f.Field("Маска подсети","\uE71C",289,188,246);
+   fields[2]=f.Field("Основной шлюз","\uE774",25,270,510);
+   dhcp.CheckedChanged+=delegate{foreach(var field in fields)field.Enabled=!dhcp.Checked;};
+   Nic selected=null;
+   Action<Nic> select=nic=>{
+    selected=nic;drop.Text=nic.ToString()+"  ▾";fields[0].Text=nic.IP;fields[1].Text=nic.Mask;fields[2].Text=nic.Gateway;dhcp.Checked=nic.Dhcp;
+   };
+   select(adapters[0]);
+   drop.Click+=delegate{
+    var menu=new DeskMenu();
+    foreach(var nic in adapters){
+     var option=new ToolStripMenuItem(nic.ToString().Replace("&","&&")){Checked=nic==selected};
+     option.Click+=delegate{select(nic);};menu.Items.Add(option);
+    }
+    menu.Closed+=delegate{f.BeginInvoke(new Action(menu.Dispose));};menu.Show(drop,new Point(0,drop.Height));
+   };
+   f.Caption("При смене IP связь может прерваться до установки шлюза. DNS не меняется. Убедитесь, что новый адрес свободен.",26,343,508,54,mini,ink);
+   var go=Btn("Продолжить",175,delegate{
+    var nic=selected;
+    var change=new Nic{Mac=nic.Mac,Path=nic.Path,IP=fields[0].Text.Trim(),Mask=fields[1].Text.Trim(),Gateway=fields[2].Text.Trim(),Dhcp=dhcp.Checked};
+    try{ValidateIP(change);}catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);return;}
+    f.Tag=change;f.DialogResult=DialogResult.OK;
+   });f.Actions(go);f.Finish();return f;
+ }
  string WakeForm(string host){
-  using(var f=new Form{Text="Wake-on-LAN • "+host,Font=normal,ClientSize=new Size(490,291),MaximizeBox=false,MinimizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent}){
-   var mac=new TextBox{Left=24,Top=55,Width=440,Text=KnownMac(host)};
+  using(var f=WakeDialog(host,KnownMac(host),ReadSaved(host,"MAC")!=""))
+   return f.ShowDialog(this)==DialogResult.OK?(string)f.Tag:null;
+ }
+ Popup WakeDialog(string host,string address,bool manual){
+   var f=new Popup("Wake-on-LAN • "+host,"\uE7E8",490,335);
+   var mac=f.Field("MAC-адрес · 00-11-22-33-44-55","\uE701",24,75,442);mac.Text=address;
    var go=Btn("Включить компьютер",225,delegate{
-    try{MagicPacket(mac.Text);f.DialogResult=DialogResult.OK;}catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);}
-   });go.Location=new Point(238,175);
+    try{MagicPacket(mac.Text);f.Tag=mac.Text.Trim();f.DialogResult=DialogResult.OK;}catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);}
+   });go.Location=new Point(238,222);
    var remember=Btn("Сохранить MAC",191,delegate{
     try{MagicPacket(mac.Text);Require(Grant.Execute|Grant.Commands);Remember(host,mac.Text.Trim());status.Text="MAC-адрес сохранён • "+host;f.DialogResult=DialogResult.Cancel;}
     catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);}
-   });remember.Location=new Point(24,175);remember.BackColor=lav;
+   });remember.Location=new Point(24,222);remember.BackColor=lav;
    var automatic=Btn("Использовать автоматическое определение",439,delegate{
     Require(Grant.Execute|Grant.Commands);
     Registry.SetValue(MacKey(host),"MAC","");
     status.Text="Автоматическое определение MAC • "+host;
     f.DialogResult=DialogResult.Cancel;
    });
-   automatic.Location=new Point(24,226);automatic.BackColor=blue;
-   automatic.Enabled=ReadSaved(host,"MAC")!="";
-   f.Controls.AddRange(new Control[]{mac,go,remember,automatic,new Label{Text="MAC-адрес • 00-11-22-33-44-55",Left=24,Top=25,AutoSize=true},new Label{Text="MAC сохранится для пробуждения этого ПК. Нужны поддержка Wake-on-LAN и доступ к той же локальной сети.",Left=24,Top=100,Width=443,Height=66}});
-   DialogTheme(f);return f.ShowDialog(this)==DialogResult.OK?mac.Text.Trim():null;
-  }
+   automatic.Location=new Point(24,272);automatic.BackColor=blue;
+   automatic.Enabled=manual;
+   f.Caption("MAC сохранится для пробуждения этого ПК. Нужны поддержка Wake-on-LAN и доступ к той же локальной сети.",26,148,439,65,normal,ink);
+   f.Controls.AddRange(new Control[]{go,remember,automatic});
+   f.Finish();return f;
  }
  class UsersLoggedOn:Exception{
   public UsersLoggedOn():base("Windows 1191. На компьютере есть другие пользователи."){}

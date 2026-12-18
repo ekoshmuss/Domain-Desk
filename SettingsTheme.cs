@@ -49,18 +49,99 @@ partial class Desk{
    Txt(g,"R D P    /    "+BuildInfo.Version,strong,pale,0,Height/2+54,Width,22,true);
   }
  }
- static void LoginTheme(Form f){
-  DialogTheme(f);
-  f.ClientSize=new Size(f.ClientSize.Width+214,f.ClientSize.Height);
-  foreach(Control c in f.Controls)c.Left+=214;
-  f.Controls.Add(new BrandPanel());
+ static void RoundWindow(Control f,int radius=16){
+  int d=Px(radius*2);
+  using(var p=new System.Drawing.Drawing2D.GraphicsPath()){
+   p.AddArc(0,0,d,d,180,90);p.AddArc(f.Width-d,0,d,d,270,90);
+   p.AddArc(f.Width-d,f.Height-d,d,d,0,90);p.AddArc(0,f.Height-d,d,d,90,90);
+   p.CloseFigure();f.Region=new Region(p);
+  }
  }
- static void DialogTheme(Form f){
-  f.BackColor=paper;f.ForeColor=ink;LayoutScale(f);
-  foreach(Control c in f.Controls){
-   if(c is TextBox){var field=(TextBox)c;field.BorderStyle=BorderStyle.FixedSingle;field.ForeColor=ink;}
-   if(c is Button&&c.Text=="Отмена")c.BackColor=lav;
-   if(c is CheckBox)c.ForeColor=ink;
+ class Tick:CheckBox{
+  public Tick(){DoubleBuffered=true;Font=normal;ForeColor=ink;UseMnemonic=false;}
+  public override Size GetPreferredSize(Size proposed){
+   return new Size(TextRenderer.MeasureText(Text,Font).Width+Px(30),Px(24));
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);g.Clear(BackColor);
+   int w=Dip(Width),h=Dip(Height),y=(h-17)/2;
+   Box(g,!Enabled?pale:Checked?blue:lav,1,y,17,17,5);
+   if(Checked)Txt(g,"\uE73E",smallIcon,Enabled?Color.White:lav,1,y,17,17,true);
+   else Box(g,Color.White,2,y+1,15,15,4);
+   Txt(g,Text,Font,Enabled?ink:Color.FromArgb(134,128,161),26,0,w-26,h);
+   if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,ClientRectangle);
+  }
+ }
+ class MenuStyle:ToolStripProfessionalRenderer{
+  public MenuStyle(){RoundedEdges=false;}
+  protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e){e.Graphics.Clear(Color.White);}
+  protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e){}
+  protected override void OnRenderImageMargin(ToolStripRenderEventArgs e){}
+  protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e){
+   using(var pen=new Pen(pale))e.Graphics.DrawLine(pen,Px(10),e.Item.Height/2,e.Item.Width-Px(10),e.Item.Height/2);
+  }
+  protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e){
+   var state=e.Graphics.Save();var g=Canvas(e.Graphics);int w=Dip(Math.Min(e.Item.Width,e.ToolStrip.ClientSize.Width)),h=Dip(e.Item.Height);
+   var option=e.Item as ToolStripMenuItem;
+   bool check=option!=null&&option.Checked;
+   Box(g,e.Item.Selected?pale:check?paper:Color.White,5,1,w-10,h-2,8);
+   if(check){
+    Box(g,blue,13,(h-18)/2,18,18,9);
+    Txt(g,"\uE73E",smallIcon,Color.White,13,(h-18)/2,18,18,true);
+   }
+   Txt(g,e.Item.Text.Replace("&&","&"),check?strong:normal,e.Item.Enabled?check?blue:ink:lav,40,0,w-52,h);
+   g.Restore(state);
+  }
+  protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){}
+  protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e){}
+ }
+ class DeskMenu:ContextMenuStrip{
+  protected override void OnOpened(EventArgs e){RoundWindow(this,12);base.OnOpened(e);}
+  protected override void OnSizeChanged(EventArgs e){
+   base.OnSizeChanged(e);if(Width>Px(24)&&Height>Px(24))RoundWindow(this,12);
+  }
+  public DeskMenu(){
+   Font=normal;ForeColor=ink;BackColor=Color.White;ShowImageMargin=false;ShowCheckMargin=true;Renderer=new MenuStyle();
+   Padding=new Padding(0,Px(5),0,Px(5));MinimumSize=new Size(Px(182),0);
+   ItemAdded+=(s,e)=>{if(e.Item.AutoSize)e.Item.Padding=new Padding(Px(12),Px(8),Px(15),Px(8));};
+  }
+ }
+ class DialogCard:Panel{
+  public DialogCard(){BackColor=Color.White;DoubleBuffered=true;}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);g.Clear(paper);Box(g,Color.White,0,0,Dip(Width),Dip(Height),14);
+  }
+ }
+ class Popup:Form{
+  readonly string glyph;
+  public Popup(string title,string icon,int w,int h){
+   glyph=icon;Text=title;Font=normal;BackColor=paper;ForeColor=ink;DoubleBuffered=true;AutoScaleMode=AutoScaleMode.None;
+   ShowInTaskbar=false;StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.None;ClientSize=new Size(w,h);
+   var close=(SoftButton)Btn("×",32,delegate{DialogResult=DialogResult.Cancel;});
+   close.SetBounds(w-45,12,32,32);close.BackColor=lav;close.Surface=blue;close.Glyph="\uE711";close.AccessibleName="Закрыть";close.TabIndex=100;
+   Controls.Add(close);CancelButton=close;
+  }
+  public Label Caption(string title,int x,int y,int w,int h,Font face,Color color){
+   var label=new Label{Text=title,Left=x,Top=y,Width=w,Height=h,Font=face,ForeColor=color,UseMnemonic=false,TextAlign=ContentAlignment.MiddleLeft};
+   Controls.Add(label);return label;
+  }
+  public TextBox Field(string title,string icon,int x,int y,int width,bool password=false){
+   Caption(title,x+2,y,width,22,strong,ink);
+   var input=new EntryField(icon,password){Left=x,Top=y+25,Width=width,TabIndex=Controls.Count};
+   input.Value.Width=width-54;input.Value.AccessibleName=title;Controls.Add(input);return input.Value;
+  }
+  public void Actions(Button ok){
+   var cancel=Btn("Отмена",130,delegate{DialogResult=DialogResult.Cancel;});
+   cancel.BackColor=lav;cancel.SetBounds(24,Height-61,130,39);cancel.TabIndex=91;
+   ok.SetBounds(Width-24-ok.Width,Height-61,ok.Width,39);ok.TabIndex=90;
+   Controls.AddRange(new Control[]{cancel,ok});AcceptButton=ok;CancelButton=cancel;
+  }
+  public void Finish(){LayoutScale(this);RoundWindow(this);}
+  protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);int w=Dip(Width);
+   Box(g,blue,0,0,w,56,0);Txt(g,glyph,symbol,Color.White,18,0,34,56,true);
+   Txt(g,Text.ToUpperInvariant(),strong,Color.White,62,0,w-121,56);
   }
  }
 }

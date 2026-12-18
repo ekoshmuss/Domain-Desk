@@ -107,14 +107,18 @@ partial class Desk {
   }
  }
  static Form Offer(string version){
-  var f=new Form{Text="Обновление DomainDesk",StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false,BackColor=paper,ClientSize=new Size(455,218)};
-  f.Controls.Add(new Label{Text="Доступна новая версия",Font=big,AutoSize=true,Left=23,Top=20,ForeColor=blue});
-  f.Controls.Add(new Label{Text="Текущая версия    "+BuildInfo.Version+"\nДоступная версия    "+version,Font=normal,Left=27,Top=73,AutoSize=true,ForeColor=ink});
-  f.Controls.Add(new Label{Text="Приложение обновится и перезапустится автоматически.",Left=27,Top=119,AutoSize=true,Font=mini,ForeColor=ink});
-  var ok=Btn("Обновить",155,delegate{f.DialogResult=DialogResult.OK;});
-  var cancel=Btn("Отмена",125,delegate{f.DialogResult=DialogResult.Cancel;});
-  ok.Location=new Point(27,151);cancel.Location=new Point(197,151);cancel.BackColor=lav;
-  f.Controls.AddRange(new Control[]{ok,cancel});f.CancelButton=cancel;f.AcceptButton=ok;LayoutScale(f);return f;
+  var f=new Popup("Обновление DomainDesk","\uE72C",486,307);
+  f.Caption("Доступна новая версия",24,68,440,38,big,ink);
+  var card=new DialogCard{Left=24,Top=118,Width=438,Height=75};
+  f.Controls.Add(card);
+  for(int i=0;i<2;i++){
+   card.Controls.Add(new Label{Left=22+i*234,Top=11,Width=180,Height=23,Font=mini,Text=i==0?"Текущая версия":"Новая версия",ForeColor=blue});
+   card.Controls.Add(new Label{Left=22+i*234,Top=32,Width=170,Height=34,Font=big,Text=i==0?BuildInfo.Version:version,ForeColor=i==0?ink:Color.Teal});
+  }
+  card.Controls.Add(new Label{Text="\uE72A",Font=symbol,AutoSize=true,Left=203,Top=25,ForeColor=lav});
+  f.Caption("После обновления приложение перезапустится автоматически.",25,196,439,42,mini,ink);
+  var ok=Btn("Обновить",176,delegate{f.DialogResult=DialogResult.OK;});
+  ok.BackColor=aqua;f.Actions(ok);f.Finish();return f;
  }
  void AboutPage(){
   var page=new Sheet("О приложении"){Tag=8,BackColor=paper};

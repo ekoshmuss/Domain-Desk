@@ -3,7 +3,7 @@ Set-Location $PSScriptRoot
 $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $test=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("DomainDeskTest-"+[guid]::NewGuid().ToString('N')))
 Copy-Item Upgrade.cs,Wizard.cs,DomainDesk.exe -Destination $test
-(Get-Content Setup.cs -Raw).Replace('@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DomainDesk"','@"Software\DomainDeskTestNeverCreated"').Replace('Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk")','AppDomain.CurrentDomain.BaseDirectory').Replace('MessageBox.Show(e.Message,"DomainDesk");','File.WriteAllText(Path.Combine(home,"error.txt"),e.ToString());')|Set-Content "$test\Setup.cs"
+(Get-Content Setup.cs -Raw).Replace('@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DomainDesk"','@"Software\DomainDeskTestNeverCreated"').Replace('Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk")','AppDomain.CurrentDomain.BaseDirectory').Replace('Wizard.Prompt(false,e.Message);','File.WriteAllText(Path.Combine(home,"error.txt"),e.ToString());')|Set-Content "$test\Setup.cs"
 Push-Location $test
 try{
 @"

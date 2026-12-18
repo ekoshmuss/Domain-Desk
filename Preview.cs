@@ -19,6 +19,19 @@ partial class Desk{
   using(var f=new Desk(true)){
    f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-6000,-6000);f.ShowInTaskbar=false;f.Opacity=0;f.Show();
    f.Health(true);f.catalogReady=true;for(int n=0;n<400;n++)f.Today().Sample(n<370?"В сети":"Нет ответа");
+   foreach(bool network in new[]{true,false})using(var menu=new DeskMenu()){
+    foreach(string option in network?new[]{"Все","В сети","Нет ответа","Не в сети","Нет DNS","Неизвестно"}:new[]{"Центральный офис","Северный филиал","Резервный контроллер офиса"}){
+     menu.Items.Add(new ToolStripMenuItem(option){Checked=menu.Items.Count==0});
+    }
+    if(!network){menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Настройки контроллеров");}
+    menu.Opacity=0;menu.Show(f,new Point(0,0));menu.Items[1].Select();
+    using(var bmp=new Bitmap(menu.Width,menu.Height)){menu.DrawToBitmap(bmp,menu.ClientRectangle);bmp.Save(network?"preview-filter.png":"preview-servers.png");}
+    menu.Close();
+   }
+   foreach(Form modal in new Form[]{f.OperatorDialog(accounts[1]),f.OperatorDialog(null),Offer("1.6.0"),f.WakeDialog("demo","00-11-22-33-44-55",true),f.NetworkDialog("demo",new System.Collections.Generic.List<Nic>{new Nic{Name="Ethernet",IP="192.0.2.10",Mask="255.255.255.0",Gateway="192.0.2.1",Mac="00-11-22-33-44-55"}})})using(modal){
+    modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
+    using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+modal.Text+".png");}
+   }
    foreach(var kind in new[]{NoticeKind.Confirm,NoticeKind.Success,NoticeKind.Force})using(var modal=new CommandNotice(kind,kind==NoticeKind.Success?"Команда успешно выполнена":kind==NoticeKind.Force?"Завершить сеансы пользователей?":"Перезагрузить компьютер?",kind==NoticeKind.Success?"Перезагрузить компьютер • work-02.corp.local\r\nWindows приняла команду.":"work-02.corp.local   /   192.0.2.6\r\nАктивные пользователи могут потерять несохранённые изменения.","Перезагрузить")){
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
     using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+kind+".png");}

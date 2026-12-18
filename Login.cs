@@ -105,7 +105,7 @@ partial class Desk {
   int y;
   public AccessWindow(AccessMode page){
    Font=normal;BackColor=paper;ForeColor=ink;Text="DomainDesk";DoubleBuffered=true;
-   FormBorderStyle=FormBorderStyle.FixedSingle;StartPosition=FormStartPosition.CenterScreen;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
+   FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
    FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
    Build(page,"","");
@@ -120,7 +120,7 @@ partial class Desk {
    field.Value.AccessibleName=caption;Controls.Add(field);y+=75;return field.Value;
   }
   CheckBox Option(string caption){
-   var c=new CheckBox{Left=251,Top=y,Text=caption,Font=normal,AutoSize=true,TabIndex=y};
+   var c=new Tick{Left=251,Top=y,Text=caption,Font=normal,AutoSize=true,TabIndex=y};
    Controls.Add(c);y+=26;return c;
   }
   void Link(string caption,Action act){
@@ -164,7 +164,9 @@ partial class Desk {
    }
    y+=8;submit.SetBounds(251,y,412,42);submit.TabIndex=y;Controls.Add(submit);AcceptButton=submit;
    message=Caption("",y+51,44,normal,Color.FromArgb(161,52,83));
-   ClientSize=new Size(701,y+102);LayoutScale(this);ResumeLayout(true);
+   var close=(SoftButton)Btn("×",30,delegate{Close();});
+   close.SetBounds(657,12,30,30);close.Glyph="\uE711";close.AccessibleName="Закрыть";close.BackColor=lav;close.TabIndex=999;Controls.Add(close);
+   ClientSize=new Size(701,y+102);LayoutScale(this);ResumeLayout(true);RoundWindow(this);
    if(reposition){
     var area=Screen.FromPoint(center).WorkingArea;
     Location=new Point(Math.Max(area.Left,Math.Min(area.Right-Width,center.X-Width/2)),Math.Max(area.Top,Math.Min(area.Bottom-Height,center.Y-Height/2)));

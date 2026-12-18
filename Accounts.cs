@@ -118,47 +118,50 @@ partial class Desk {
  void EditOperator(Operator old){
   Require(Grant.Admin);
   if(old!=null&&old.Admin)return;
-  using(var f=new Form{Text=old==null?"Новый пользователь":"Права пользователя",Font=Font,BackColor=Color.White,ClientSize=new Size(770,615),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false}){
-   int y=18;
-   Func<string,bool,TextBox> input=(caption,mask)=>{
-    f.Controls.Add(new Label{Text=caption,Left=26,Top=y,AutoSize=true});
-    var t=new TextBox{Left=28,Top=y+24,Width=435,UseSystemPasswordChar=mask};f.Controls.Add(t);y+=64;return t;
-   };
-   var login=input("Логин приложения",false);login.MaxLength=64;
-   if(old!=null){login.Text=old.Name;login.ReadOnly=true;}
-   var pass=input(old==null?"Пароль (от 8 символов)":"Новый пароль (оставьте пустым, чтобы сохранить прежний)",true);
-   var again=input("Повторите пароль",true);
-   f.Controls.Add(new Label{Text="Права доступа",Font=new Font(Font,FontStyle.Bold),Left=25,Top=y+4,AutoSize=true});y+=37;
+  using(var f=OperatorDialog(old))f.ShowDialog(this);
+ }
+ Popup OperatorDialog(Operator old){
+   var f=new Popup(old==null?"Новый пользователь":"Права пользователя","\uE77B",804,562);
+   var login=f.Field("Логин приложения","\uE77B",24,72,216);login.MaxLength=64;
+   if(old!=null){login.Text=old.Name;login.ReadOnly=true;login.ForeColor=blue;}
+   var pass=f.Field(old==null?"Пароль · от 8 символов":"Новый пароль","\uE72E",254,72,256,true);
+   var again=f.Field("Повторите пароль","\uE72E",524,72,256,true);
+   f.Caption(old==null?"Назначьте права и выберите видимые разделы.":"Чтобы сохранить текущий пароль, оставьте оба поля пароля пустыми.",26,142,752,26,mini,blue);
+   var rights=new DialogCard{Left=24,Top=178,Width=413,Height=304,TabIndex=10};
+   var pages=new DialogCard{Left=451,Top=178,Width=329,Height=304,TabIndex=11};
+   f.Controls.AddRange(new Control[]{rights,pages});
+   foreach(var card in new[]{rights,pages}){
+    card.Controls.Add(new Label{Text=card==rights?"Права доступа":"Видимые разделы",Left=19,Top=14,AutoSize=true,Font=strong,ForeColor=blue});
+   }
+   int y=46;
    var boxes=new Dictionary<Grant,CheckBox>();
    Action<Grant,string,int> box=(right,text,indent)=>{
-    var cb=new CheckBox{Left=28+indent,Top=y,AutoSize=true,Text=text,Checked=old!=null&&(old.Rights&right)!=0};
-    boxes.Add(right,cb);f.Controls.Add(cb);y+=33;
+    var cb=new Tick{Left=18+indent,Top=y,Width=384-indent,Height=26,TabIndex=y,Text=text,Checked=old!=null&&(old.Rights&right)!=0};
+    boxes.Add(right,cb);rights.Controls.Add(cb);y+=30;
    };
    box(Grant.Control,"Управление RDP",0);box(Grant.View,"Просмотр RDP",0);
    box(Grant.Consent,"С запросом согласия",26);box(Grant.Unattended,"Без запроса согласия",26);
    box(Grant.Settings,"Настройка серверов и подключений",0);
-   f.Controls.Add(new Label{Text="Показывать вкладки",Left=475,Top=214,Font=new Font(Font,FontStyle.Bold),AutoSize=true});
    box(Grant.Execute,"Управление питанием и сетью ПК",0);
    var defaults=old==null?Grant.Home|Grant.DirectoryTab|Grant.Favorites|Grant.About:VisibleFor(old.Rights);
-   int top=247;
+   int top=44;
    Action<Grant,string> tab=(right,title)=>{
-    var cb=new CheckBox{Left=478,Top=top,AutoSize=true,Text=title,Checked=(defaults&right)!=0};
-    boxes.Add(right,cb);f.Controls.Add(cb);top+=33;
+    var cb=new Tick{Left=18,Top=top,Width=295,Height=25,TabIndex=top,Text=title,Checked=(defaults&right)!=0};
+    boxes.Add(right,cb);pages.Controls.Add(cb);top+=28;
    };
    tab(Grant.Monitor,"Дашборд");tab(Grant.Favorites,"Избранное");
    tab(Grant.Home,"Управление");tab(Grant.Commands,"Команды");
    tab(Grant.DirectoryTab,"Пользователи AD");tab(Grant.Operators,"Пользователи");
    tab(Grant.ConfigTab,"Настройки");tab(Grant.Events,"Журнал");tab(Grant.About,"О приложении");
    boxes[Grant.Execute].CheckedChanged+=delegate{if(boxes[Grant.Execute].Checked)boxes[Grant.Commands].Checked=true;};
-   f.Controls.Add(new Label{Left=475,Top=30,Width=266,Height=164,ForeColor=Color.DimGray,Text="Галочки справа определяют, какие вкладки увидит пользователь.\n\nУправлять учётными записями может только администратор. Настройки без права изменения открываются для чтения."});
    boxes[Grant.Settings].CheckedChanged+=delegate{if(boxes[Grant.Settings].Checked)boxes[Grant.ConfigTab].Checked=true;};
    Action sync=delegate{boxes[Grant.Consent].Enabled=boxes[Grant.Unattended].Enabled=boxes[Grant.View].Checked;};
    boxes[Grant.View].CheckedChanged+=delegate{
     if(boxes[Grant.View].Checked&&!boxes[Grant.Unattended].Checked)boxes[Grant.Consent].Checked=true;
     sync();
    };sync();
-   f.Controls.Add(new Label{Text="Просмотр без запроса также должен быть разрешён в профиле контроллера и политике Windows.",Left=27,Top=y+4,Width=445,Height=52,ForeColor=Color.DimGray});
-   var cancel=Btn("Отмена",128,delegate{f.DialogResult=DialogResult.Cancel;});cancel.Location=new Point(28,557);f.CancelButton=cancel;f.Controls.Add(cancel);
+   rights.Controls.Add(new Label{Text="Для просмотра без запроса нужны разрешения в профиле контроллера и политике Windows.",Left=20,Top=235,Width=373,Height=60,ForeColor=blue,Font=mini});
+   f.Caption("Управлять пользователями может только администратор.",178,500,402,39,mini,blue);
    var save=Btn("Сохранить",185,delegate{
     try{
      Grant flags=Grant.CustomTabs;foreach(var pair in boxes)if(pair.Value.Checked&&pair.Value.Enabled)flags|=pair.Key;
@@ -167,10 +170,10 @@ partial class Desk {
      var next=old!=null&&pass.TextLength==0?new Operator{Name=old.Name,Salt=old.Salt,Wrapped=old.Wrapped,Rights=flags}:NewOperator(login.Text.Trim(),pass.Text,flags);
      ChangeAccounts(old,next);f.DialogResult=DialogResult.OK;
      Record(old==null?"Создан пользователь":"Изменён пользователь",next.Name+" • "+(int)flags);
-    }catch(Exception ex){MessageBox.Show(f,ex.Message,"Пользователи");}
+    }catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Не удалось сохранить",ex.Message);}
    });
-   save.Location=new Point(550,557);f.Controls.Add(save);f.AcceptButton=save;DialogTheme(f);f.ShowDialog(this);
-  }
+   save.BackColor=aqua;f.Actions(save);f.Finish();
+   f.Shown+=delegate{(old==null?login:pass).Focus();};return f;
  }
  void AccountsPage(){
   var page=new Sheet("Пользователи"){BackColor=paper,Tag=4};
@@ -192,7 +195,7 @@ partial class Desk {
    list.ActionClick=(r,c)=>{
     var item=(Operator)list.Items[r].Tag;if(item.Admin)return;
     if(c==0)EditOperator(item);
-    else if(MessageBox.Show(this,"Удалить пользователя "+item.Name+"?","Пользователи",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){ChangeAccounts(item,null);Record("Удалён пользователь",item.Name);}
+    else if(ShowCommandNotice(this,NoticeKind.Force,"Удалить пользователя?",item.Name+" • Учётная запись DomainDesk","Удалить")){ChangeAccounts(item,null);Record("Удалён пользователь",item.Name);}
     render();
    };
    list.Open=(r,p)=>list.ActionClick(r,0);

@@ -73,7 +73,7 @@ partial class Desk : Form {
   Application.ThreadException+=(s,e)=>{
    var window=Application.OpenForms.OfType<Desk>().FirstOrDefault();
    if(window!=null)window.Failure("Ошибка приложения",e.Exception.Message);
-   else MessageBox.Show(e.Exception.Message,"DomainDesk");
+   else ShowCommandNotice(null,NoticeKind.Error,"Ошибка DomainDesk",e.Exception.Message);
   };
   while(Login()){
    Desk previous=null;

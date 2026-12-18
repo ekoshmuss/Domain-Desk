@@ -121,6 +121,18 @@ partial class Desk {
     Console.WriteLine("Active and inactive server names, password preservation and selector OK");
     var latest=ParseRelease(System.Text.Encoding.UTF8.GetBytes("{\"tag_name\":\"v2.0.1\"}"));
     if(latest.Number!=new Version(2,0,1))throw new Exception("Release version");
+    using(var rights=f.OperatorDialog(new Operator{Name="example",Rights=Grant.Home|Grant.View|Grant.Consent|Grant.CustomTabs})){
+     int options=0,marked=0;
+     foreach(System.Windows.Forms.Control card in rights.Controls)if(card is DialogCard)foreach(System.Windows.Forms.Control child in card.Controls)if(child is Tick){
+      options++;if(((Tick)child).Checked)marked++;
+      if(!card.ClientRectangle.Contains(child.Bounds))throw new Exception("Clipped checkbox");
+     }
+     if(options!=15||marked!=3||rights.CancelButton==null||rights.AcceptButton==null)throw new Exception("Operator dialog");
+    }
+    using(var network=f.NetworkDialog("demo",new System.Collections.Generic.List<Nic>{new Nic{Name="Test",Dhcp=true}})){
+     foreach(System.Windows.Forms.Control c in network.Controls)if(c is EntryField&&((EntryField)c).Value.Enabled)throw new Exception("DHCP fields");
+    }
+    Console.WriteLine("Permission cards and DHCP fields OK");
     using(var offer=Offer("2.0.1"))if(offer.CancelButton==null||offer.AcceptButton==null)throw new Exception("Release prompt");
     f.Health(true);if(!f.indicator.Text.Contains("Сервер доступен"))throw new Exception("Green");
     f.Health(false);if(!f.indicator.Text.Contains("Сервер недоступен"))throw new Exception("Red");

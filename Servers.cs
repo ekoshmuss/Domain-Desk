@@ -85,7 +85,7 @@ partial class Desk {
   });
   apply.BackColor=aqua;apply.Enabled=false;
   pick.Click+=delegate{
-   var menu=new ContextMenuStrip{Font=normal,ForeColor=ink,ShowImageMargin=false,ShowCheckMargin=true};
+   var menu=new DeskMenu{Font=normal,ForeColor=ink,ShowImageMargin=false,ShowCheckMargin=true};
    var area=Screen.FromControl(this).WorkingArea.Size;
    foreach(int option in new[]{0}.Concat(zoomSteps.Where(n=>ValidZoom(n,area)>0))){
     int value=option;
@@ -115,7 +115,7 @@ partial class Desk {
  async Task DeleteServer(int i){
   Require(Grant.Settings);
   if(i<0||i>=servers.Count||!EditSettings)return;
-  if(MessageBox.Show(this,"Удалить из приложения сервер «"+servers[i].Name+"»?","Настройки",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+  if(!ShowCommandNotice(this,NoticeKind.Force,"Удалить сервер?",servers[i].Name+" • Профиль будет удалён из DomainDesk.","Удалить"))return;
   var next=new List<Server>(servers);next.RemoveAt(i);
   int selected=i==active?Math.Min(i,next.Count-1):active-(i<active?1:0);
   try{Commit(next,selected);await ChangedServer();}
@@ -169,7 +169,7 @@ partial class Desk {
   }
   TextBox alias=inputs[0],d=inputs[1],dc=inputs[2],u=inputs[3],p=inputs[4],ns=inputs[5];
   alias.MaxLength=48;
-  var mode=new CheckBox{TabIndex=6,BackColor=Color.White,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
+  var mode=new Tick{TabIndex=6,BackColor=Color.White,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
   var save=Btn("Проверить и сохранить",232,delegate{});save.TabIndex=7;save.BackColor=aqua;
   var message=new Label{Font=normal,BackColor=Color.White,ForeColor=blue,Text=fresh?"* Укажите название, которое будет видно в списке серверов.":"Для смены названия пароль не нужен. Для изменения подключения введите доменный пароль."};
   Func<bool> renameOnly=()=>!fresh&&p.TextLength==0&&d.Text.Trim()==(item.Domain??"")&&dc.Text.Trim()==(item.Address??"")&&u.Text.Trim()==(item.Login??"")&&ns.Text.Trim()==(item.Dns??"")&&mode.Checked==item.Silent;

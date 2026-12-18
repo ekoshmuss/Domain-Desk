@@ -175,14 +175,22 @@ partial class Desk {
     }
     var options=sessions.ToArray();
     int index=SelectSession(options.Length,delegate{
-     using(var f=new Form{Font=Font,Text=label+" • Выбор сеанса",ClientSize=new Size(460,248),StartPosition=FormStartPosition.CenterParent}){
-      var choices=new ListBox{Dock=DockStyle.Top,Height=150};
+     using(var f=new Popup("Выбор сеанса • "+label,"\uE7F4",476,341)){
+      var choices=new ListBox{Left=24,Top=74,Width=428,Height=149,IntegralHeight=false,BorderStyle=BorderStyle.None,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=Px(36)};
+      choices.DrawItem+=(sender,draw)=>{
+       if(draw.Index<0)return;
+       bool on=(draw.State&DrawItemState.Selected)!=0;
+       var saveGraphics=draw.Graphics.Save();var g=Canvas(draw.Graphics);var b=draw.Bounds;
+       Box(g,on?blue:Color.White,0,Dip(b.Y),Dip(b.Width),Dip(b.Height),10);
+       Txt(g,choices.Items[draw.Index].ToString(),strong,on?Color.White:ink,13,Dip(b.Y),Dip(b.Width)-26,Dip(b.Height));
+       g.Restore(saveGraphics);
+      };
       foreach(var pair in options)choices.Items.Add(pair.Key+"   /   "+pair.Value);
       choices.SelectedIndex=0;f.Controls.Add(choices);
-      var consent=new CheckBox{Left=12,Top=166,AutoSize=true,Text="Без запроса согласия",Checked=unattended,Enabled=WithConsent&&WithoutConsent};
+      var consent=new Tick{Left=24,Top=236,Width=428,Height=26,Text="Без запроса согласия",Checked=unattended,Enabled=WithConsent&&WithoutConsent};
       f.Controls.Add(consent);
-      var b=Btn("Начать просмотр",200,delegate{f.DialogResult=DialogResult.OK;});b.Dock=DockStyle.Bottom;f.Controls.Add(b);
-      DialogTheme(f);if(f.ShowDialog(this)!=DialogResult.OK)return -1;
+      var bStart=Btn("Начать просмотр",200,delegate{f.DialogResult=DialogResult.OK;});
+      f.Actions(bStart);f.Finish();if(f.ShowDialog(this)!=DialogResult.OK)return -1;
       unattended=consent.Checked;
       return choices.SelectedIndex;
      }
