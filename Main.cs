@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Linq;
 using System.IO;
@@ -100,7 +100,7 @@ partial class Desk {
    list.Icons=ShowTab(Grant.Favorites)?new[]{"\uE7B3","\uE7F4","\uE735"}:new[]{"\uE7B3","\uE7F4"};
    list.Hints=new[]{"Просмотр","Управление RDP","Добавить в избранное или убрать"};
    list.Allowed=(r,c)=>c==0?ViewAvailable:c==1?Can(Grant.Control):ShowTab(Grant.Favorites);
-   list.ActionClick=async (r,c)=>{if(c==2)toggle(r);else await Connect(list.Items[r].SubItems[1].Text,c==0,c==0);};
+   list.ActionClick=async (r,c)=>{if(c==2)toggle(r);else await Connect(list.Items[r].SubItems[1].Text,c==0);};
    list.Open=(r,point)=>ShowActions(list.Items[r].SubItems[1].Text,false);
    }
    syncButtons.Add(delegate{list.Invalidate();});
@@ -115,7 +115,10 @@ partial class Desk {
   if(count<1)throw new InvalidOperationException("Активных сеансов нет.");
   return count==1?0:choose();
  }
- async Task Connect(string host,bool view,bool wakeIfNeeded=false){
+ static string RdpArguments(string target,int? session,bool unattended){
+  return "/v:"+target+" /f"+(session.HasValue?" /shadow:"+session.Value+(unattended?" /noConsentPrompt":""):" /prompt");
+ }
+ async Task Connect(string host,bool view){
   if(view&&!ViewAvailable)throw new UnauthorizedAccessException("Этот режим просмотра недоступен.");
   Require(view?Grant.View:Grant.Control);
   if(!Host(host))throw new Exception("Некорректное DNS-имя.");
@@ -127,12 +130,10 @@ partial class Desk {
    status.Text="Поиск адреса "+host+"…";
    target=await Task.Run(()=>ResolveTarget(host,workstationDns));
    string label=target==host?host:host+" ("+target+")";
-   string args="/v:"+target;string detail=user+" • "+label;
+   string args;string detail=user+" • "+label;
    if(view){
-    if(wakeIfNeeded)await WakeIfSleeping(host,target);
-    status.Text="Запрос активных сеансов…";
-    var profile=servers[active];
-    var snapshot=await Task.Run(()=>ProfileSessions(target,profile,false));
+    var snapshot=await ViewSessions(host,target,servers[active]);
+    if(IsDisposed)return;
     var sessions=snapshot.Active;
     if(sessions.Count>0){
      MachineInfo existing;
@@ -162,17 +163,14 @@ partial class Desk {
     var selected=options[index];
     mode=unattended?"Без запроса":"С согласием";
     detail+=" • "+selected.Key+" / "+selected.Value;
-    args+=" /shadow:"+selected.Key+(unattended?" /noConsentPrompt":"");
+    args=RdpArguments(target,selected.Key,unattended);
    }else{
     if(MessageBox.Show(this,"Войти по RDP на "+label+"? Локальный экран может заблокироваться.","Управление",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
-    args+=" /prompt";
+    args=RdpArguments(target,null,false);
    }
    Require(view?(Grant.View|(unattended?Grant.Unattended:Grant.Consent)):Grant.Control);
-   Record("Запрос • "+mode,detail);Launch(args);status.Text="Клиент запущен    "+label;Record("Запуск mstsc • "+mode,detail);
+   Record("Запрос • "+mode,detail);Launch(args);status.Text=view?"Просмотр запущен. При паузе дождитесь разблокировки экрана или завершения запроса UAC.":"Клиент запущен    "+label;Record("Запуск mstsc • "+mode,detail);
   }catch(Exception e){string reason=DescribeConnectionError(e,target);Failure("Ошибка • "+mode,host+" • "+reason);}
   finally{tabs.Enabled=true;}
  }
 }
-
-
-

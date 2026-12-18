@@ -15,10 +15,15 @@ $bytes[0]=$bytes[0] -bxor 1
 if($verify.Invoke($null,@($r,$bytes,$sig))){throw 'Accepted altered file'}
 'Local signature and tamper rejection OK'
 if($Online){
- $release=$t.GetMethod('Latest',$bf).Invoke($null,@())
+ # Exercise the same legacy protocol defaults that broke standalone 1.1.0.
+ $before=[Net.ServicePointManager]::SecurityProtocol
+ try{
+  [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls
+  $release=$t.GetMethod('Latest',$bf).Invoke($null,@())
  if($release.Tag -ne "v$version"){throw "Unexpected tag $($release.Tag)"}
  $remote=$t.GetMethod('GetUpdate',$bf).Invoke($null,@($release))
  $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($remote)).Replace('-','')
  if($hash -ne (Get-FileHash $file).Hash){throw 'Download mismatch'}
  "Anonymous download, signature and SHA256 OK $hash"
+ }finally{[Net.ServicePointManager]::SecurityProtocol=$before}
 }

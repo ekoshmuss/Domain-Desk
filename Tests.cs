@@ -6,6 +6,10 @@ partial class Desk {
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   try{
    if(MagicPacket("00:11:22:33:44:55").Length!=102)throw new Exception("MAC");
+   if(PowerFlags(0,false)!=8||PowerFlags(1,false)!=2||PowerFlags(0,true)!=12||PowerFlags(1,true)!=6)throw new Exception("Power command flags");
+   if(!RetryAfterWake(1722)||RetryAfterWake(5)||RetryAfterWake(1326))throw new Exception("Wake retry policy");
+   if(RdpArguments("pc",null,false)!="/v:pc /f /prompt"||RdpArguments("pc",3,false)!="/v:pc /f /shadow:3"||RdpArguments("pc",3,true)!="/v:pc /f /shadow:3 /noConsentPrompt")throw new Exception("Full screen");
+   Console.WriteLine("Power flags, wake retry and full screen arguments OK");
    var testHost="test-"+Guid.NewGuid().ToString("N")+".invalid";
    try{
     if(NormalizeMac("FF:FF:FF:FF:FF:FF")!=""||NormalizeMac("00-00-00-00-00-00")!=""||NormalizeMac("invalid")!="")throw new Exception("Invalid MAC accepted");
@@ -172,5 +176,3 @@ partial class Desk {
  }
 }
 class Tests{[STAThread]static void Main(){Desk.Test();}}
-
-

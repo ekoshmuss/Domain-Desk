@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -86,25 +86,41 @@ partial class Desk {
   var data=MagicPacket(mac);
   using(var udp=new UdpClient(AddressFamily.InterNetwork)){udp.EnableBroadcast=true;udp.Send(data,data.Length,new IPEndPoint(IPAddress.Broadcast,9));}
  }
- async Task WakeIfSleeping(string host,string target){
-  MachineInfo state;
-  if(!stateCache.TryGetValue(host,out state)){
-   if(KnownMac(host)=="")return;
-   state=await Task.Run(()=>NetworkState(host,workstationDns,null));
-  }
-  if(state.Network=="В сети")return;
+ static bool RetryAfterWake(int code){
+  return code==1722||code==1726||code==1753||code==53||code==67||code==1231;
+ }
+ async Task<SessionInfo> ViewSessions(string host,string target,Server profile){
   string mac=KnownMac(host);
-  if(mac==""||!Can(Grant.Execute|Grant.Commands)){
-   if(state.Session=="Сон по журналу")throw new Exception("Для пробуждения нужны право на команды и MAC-адрес. Откройте «Команды» → «Включить компьютер».");
-   return;
-  }
-  if(state.Network!="Нет ответа"&&state.Network!="Не в сети")return;
-  Require(Grant.Execute|Grant.Commands);Record("Пробуждение",host);
-  Wake(mac);status.Text="Пробуждение "+host+"…";
-  for(int i=0;i<15;i++){
-   await Task.Delay(2000);
+  bool waking=false;
+  if(mac!=""&&Can(Grant.Execute|Grant.Commands)){
+   bool online=false;
+   try{using(var ping=new Ping())online=(await ping.SendPingAsync(target,850)).Status==IPStatus.Success;}
+   catch(PingException){}
    if(IsDisposed)throw new OperationCanceledException();
-   try{using(var ping=new Ping())if((await ping.SendPingAsync(target,700)).Status==IPStatus.Success){await Task.Delay(2500);break;}}catch(PingException){}
+   if(!online){
+    Require(Grant.Execute|Grant.Commands);
+    Record("Пробуждение перед просмотром",host);
+    try{Wake(mac);waking=true;status.Text="Пробуждение "+host+" • ожидание служб Windows…";}
+    catch(SocketException e){Record("Ошибка Wake-on-LAN",host+" • "+e.Message);}
+   }
+  }
+  if(!waking)status.Text="Запрос активных сеансов…";
+  var timer=System.Diagnostics.Stopwatch.StartNew();
+  while(true){
+   if(IsDisposed)throw new OperationCanceledException();
+   Require(Grant.View);
+   try{
+    var snapshot=await Task.Run(()=>ProfileSessions(target,profile,false));
+    if(!waking||snapshot.Active.Count>0||timer.Elapsed.TotalSeconds>=15)return snapshot;
+   }catch(System.ComponentModel.Win32Exception ex){
+    if(!waking||!RetryAfterWake(ex.NativeErrorCode))throw;
+    if(timer.Elapsed.TotalSeconds>=45)throw new Exception("Wake-on-LAN отправлен. Служба сеансов Windows не ответила. Проверьте питание, MAC-адрес и доступ RPC. Код "+ex.NativeErrorCode+".");
+   }
+   await Task.Delay(2000);
+   if(!IsDisposed&&timer.Elapsed.TotalSeconds<6&&waking){
+    Require(Grant.Execute|Grant.Commands);
+    try{Wake(mac);}catch(SocketException){}
+   }
   }
  }
  static ManagementScope Remote(Server s,string target,string host){
@@ -151,6 +167,7 @@ partial class Desk {
    using(var output=obj.InvokeMethod(method,input,new InvokeMethodOptions{Timeout=TimeSpan.FromSeconds(15)})){
     if(output==null||output["ReturnValue"]==null)throw new Exception("Windows не вернула результат.");
     uint result=Convert.ToUInt32(output["ReturnValue"]);
+    if(method=="Win32Shutdown"&&result==1191)throw new UsersLoggedOn();
     if(result!=0&&!(result==1&&method!="Win32Shutdown"))throw new Exception(method+" • код Windows "+result);
     return result;
    }
@@ -225,10 +242,26 @@ partial class Desk {
    DialogTheme(f);return f.ShowDialog(this)==DialogResult.OK?mac.Text.Trim():null;
   }
  }
+ class UsersLoggedOn:Exception{
+  public UsersLoggedOn():base("Windows 1191. На компьютере есть другие пользователи."){}
+ }
+ static int PowerFlags(int action,bool force){
+  if(action!=0&&action!=1)throw new ArgumentOutOfRangeException("action");
+  return (action==0?8:2)|(force?4:0);
+ }
+ static string PowerCommand(ManagementScope scope,int action,bool force){
+  bool accepted=false;
+  ReadWmi(scope,"SELECT * FROM Win32_OperatingSystem",r=>{
+   Invoke(r,"Win32Shutdown","Flags",PowerFlags(action,force),"Reserved",0);
+   accepted=true;
+  });
+  if(!accepted)throw new Exception("ОС не ответила.");
+  return "Windows приняла команду.";
+ }
  async Task Manage(string host,int action){
   Require(Grant.Execute|Grant.Commands);
   if(!Host(host)||!machines.Any(r=>r[1]==host)||active<0)return;
-  var server=servers[active];string operation=operations[action==4?3:action];bool sent=false;
+  var server=servers[active];string operation=operations[action==4?3:action];bool sent=false,forceConfirmed=false;
   tabs.Enabled=false;
   try{
    string outcome="";
@@ -256,13 +289,30 @@ partial class Desk {
     if(action==2){
      RememberAuto(host,change.Mac);outcome=await Task.Run(()=>UpdateIP(server,host,scope,change));
     }else{
-     outcome=await Task.Run(()=>{
-      bool accepted=false;
-      try{var adapters=Adapters(scope);if(adapters.Count==1)RememberAuto(host,adapters[0].Mac);}catch(Exception){}
-      ReadWmi(scope,"SELECT * FROM Win32_OperatingSystem",r=>{Invoke(r,"Win32Shutdown","Flags",action==0?1:2,"Reserved",0);accepted=true;});
-      if(!accepted)throw new Exception("ОС не ответила.");
-      return "Windows приняла команду.";
-     });
+     try{
+      outcome=await Task.Run(()=>{
+       try{var adapters=Adapters(scope);if(adapters.Count==1)RememberAuto(host,adapters[0].Mac);}catch(Exception){}
+       return PowerCommand(scope,action,false);
+      });
+     }catch(UsersLoggedOn ex){
+      sent=false;
+      if(IsDisposed)return;
+      Record("Отказ Windows 1191 • "+operation,host);
+      string warning=host+"\r\n\r\n"+ex.Message+"\r\nПри принудительном завершении сеансов несохранённые данные будут потеряны.\r\n\r\n"+operation+" принудительно?";
+      if(MessageBox.Show(this,warning,"Завершить сеансы пользователей?",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){
+       status.Text="Команда отменена. Сеансы пользователей сохранены.";return;
+      }
+      Require(Grant.Execute|Grant.Commands);
+      forceConfirmed=true;
+      if(active<0||servers[active]!=server)throw new Exception("Выбран другой сервер. Повторите команду.");
+     }
+     if(forceConfirmed){
+      var verified=await Task.Run(()=>Remote(server,target,host));
+      if(IsDisposed)return;
+      Require(Grant.Execute|Grant.Commands);
+      Record("Принудительно • "+operation,host);sent=true;
+      outcome=await Task.Run(()=>PowerCommand(verified,action,true));
+     }
     }
    }
    stateCache.Remove(host);Record(operation,host+" • "+outcome);status.Text=host+" • "+outcome;
@@ -271,6 +321,3 @@ partial class Desk {
   finally{tabs.Enabled=true;}
  }
 }
-
-
-

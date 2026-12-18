@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 using System.Security.Cryptography;
@@ -151,20 +151,10 @@ partial class Desk {
  static string NamePart{get{return user.Substring(user.IndexOf('\\')+1);}}
  static string DomPart{get{return user.Contains("\\")?user.Split('\\')[0]:null;}}
  static void Launch(string args){
-  var startup=new Startup{cb=Marshal.SizeOf(typeof(Startup))};Proc proc;
+  const int STARTF_USESHOWWINDOW=1,SW_SHOWMAXIMIZED=3;
+  var startup=new Startup{cb=Marshal.SizeOf(typeof(Startup)),flags=STARTF_USESHOWWINDOW,show=SW_SHOWMAXIMIZED};Proc proc;
   string exe=Path.Combine(Environment.SystemDirectory,"mstsc.exe");
   if(!CreateProcessWithLogonW(NamePart,DomPart,secret,2,exe,new StringBuilder("\""+exe+"\" "+args),0,IntPtr.Zero,Environment.SystemDirectory,ref startup,out proc))throw new System.ComponentModel.Win32Exception();
   CloseHandle(proc.thread);CloseHandle(proc.process);
  }
 }
-
-
-
-
-
-
-
-
-
-
-

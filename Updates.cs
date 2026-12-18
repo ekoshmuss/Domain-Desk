@@ -25,6 +25,9 @@ partial class Desk {
  }
  const string Installer="DomainDesk-Setup.exe";
  static byte[] ReadGithub(string url,int limit){
+  // Older .NET Framework hosts may default to SSL 3.0 and TLS 1.0.
+  if(ServicePointManager.SecurityProtocol!=SecurityProtocolType.SystemDefault)
+   ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
   var req=(HttpWebRequest)WebRequest.Create(url);
   req.UserAgent="DomainDesk/"+BuildInfo.Version;
   req.Timeout=30000;req.ReadWriteTimeout=30000;
@@ -143,6 +146,10 @@ partial class Desk {
     msg.Text="Обновляем DomainDesk…";
     BeginUpgrade(r,bytes);
     Close();
+   }catch(WebException ex){
+    if(!page.IsDisposed)msg.Text=(ex.Status==WebExceptionStatus.SecureChannelFailure||ex.Status==WebExceptionStatus.TrustFailure)
+     ?"Не удалось установить защищённое соединение с GitHub. Проверьте дату, сертификаты Windows и настройки прокси."
+     :"Ошибка подключения к GitHub. "+ex.Message;
    }catch(Exception ex){if(!page.IsDisposed)msg.Text="Ошибка обновления. "+ex.Message;}
    finally{if(!IsDisposed){Enabled=true;UseWaitCursor=false;}if(!check.IsDisposed)check.Enabled=true;}
   };
