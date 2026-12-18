@@ -30,14 +30,14 @@ partial class Desk {
   serverList.Controls.Add(count);
   if(EditSettings){
    var add=Btn("+   Добавить сервер",198,delegate{OpenEditor(servers.Count);});
-   add.SetBounds(serverList.ClientSize.Width-205,24,198,38);add.Anchor=AnchorStyles.Top|AnchorStyles.Right;
+   add.SetBounds(Dip(serverList.ClientSize.Width)-205,24,198,38);add.Anchor=AnchorStyles.Top|AnchorStyles.Right;
    add.Enabled=servers.Count<Limit;add.BackColor=mint;serverList.Controls.Add(add);
   }
   if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=112,Font=normal});
   for(int i=0;i<servers.Count;i++){
    int index=i;
    var row=new ServerLine(servers[i].Name);
-   row.SetBounds(0,89+i*73,serverList.ClientSize.Width-5,63);
+   row.SetBounds(0,89+i*73,Dip(serverList.ClientSize.Width)-5,63);
    row.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
    if(EditSettings){
     var pencil=(SoftButton)Btn("",35,delegate{OpenEditor(index);});
@@ -50,14 +50,15 @@ partial class Desk {
    }
    serverList.Controls.Add(row);
   }
+  foreach(Control child in serverList.Controls)LayoutScale(child);
   serverList.ResumeLayout();
  }
  class ServerLine:Panel{
   string title;
   public ServerLine(string name){title=name;AccessibleName=name;DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.White;}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;g.Clear(paper);
-   Box(g,pale,2,3,Width-3,Height-3,14);Box(g,Color.White,0,0,Width-3,Height-4,14);
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(paper);
+   Shadow(g,0,0,Width-3,Height-4,14);Box(g,Color.White,0,0,Width-3,Height-4,14);
    Txt(g,"\uE968",symbol,blue,15,0,36,Height-4,true);
    Txt(g,title,strong,ink,62,0,Width-188,Height-4);
   }
@@ -132,14 +133,15 @@ partial class Desk {
   });
   test.Location=new Point(270,418);test.BackColor=lav;
   fields.Controls.AddRange(new Control[]{mode,save,test,message});
+  LayoutScale(back);LayoutScale(title);LayoutScale(fields);
   Action size=delegate{
-   int width=Math.Max(775,form.ClientSize.Width-4),left=Math.Min(375,(int)(width*.333));
-   int margin=left+22,height=Math.Max(533,Math.Min(685,form.ClientSize.Height-98));
+   int width=Math.Max(Px(775),form.ClientSize.Width-Px(4)),left=Math.Min(Px(375),(int)(width*.333));
+   int margin=left+Px(22),height=Math.Max(Px(533),Math.Min(Px(685),form.ClientSize.Height-Px(98)));
    var pos=form.AutoScrollPosition;
-   card.SetBounds(pos.X,pos.Y+86,left,height);
-   fields.SetBounds(pos.X+margin,pos.Y+86,width-margin,height);
-   foreach(var field in inputs)field.Width=fields.Width-56;
-   message.Width=fields.Width-55;
+   card.SetBounds(pos.X,pos.Y+Px(86),left,height);
+   fields.SetBounds(pos.X+margin,pos.Y+Px(86),width-margin,height);
+   foreach(var field in inputs)field.Width=fields.Width-Px(56);
+   message.Width=fields.Width-Px(55);
   };
   form.SizeChanged+=delegate{size();};size();alias.Focus();
   save.Click+=async delegate{

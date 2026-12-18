@@ -15,7 +15,7 @@ partial class Desk {
  void RenderCurrent(){if(tabs.SelectedTab!=null&&tabs.SelectedTab.Tag is int)renders[(int)tabs.SelectedTab.Tag]();}
  bool signOut;
  Desk(bool preview=false){
-  Font=new Font("Segoe UI",10);Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1320,780);MinimumSize=new Size(956,600);
+  Font=new Font("Segoe UI",10);Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Shell();
   poll.Tick+=async delegate{await MonitorServer();};
@@ -67,7 +67,7 @@ partial class Desk {
   var find=bar.Search;
   var columns=index==1?new[]{"Имя","Логин","Отдел","Почта"}:index==2?new[]{"Дата и время","Windows / логин","Событие","Подробности"}:new[]{"Имя","DNS-имя","IP-адрес","Сеть","Сеанс","Тип"};
   var list=new Table(columns,devices?new[]{16,22,14,12,20,16}:index==2?new[]{20,20,23,37}:new[]{29,21,21,29}){Devices=devices};
-  if(index==0)homeTable=list;
+  if(index==0){homeTable=list;managementPage=page;managementFilters=bar;}
   Action render=delegate{
    IEnumerable<string[]> rows=machines;
    if(index==1)rows=people;

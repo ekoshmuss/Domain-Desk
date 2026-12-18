@@ -108,8 +108,9 @@ partial class Desk {
   monitorInfo=new Label{Dock=DockStyle.Right,Width=260,TextAlign=System.Drawing.ContentAlignment.MiddleRight,ForeColor=ink,Font=normal};
   dashboardPicker=Btn("Контроллер ▾",187,Choose);dashboardPicker.SetBounds(202,24,187,37);
   bar.Controls.AddRange(new Control[]{title,refresh,dashboardPicker,monitorInfo});
-  overview=new SummaryStrip();
-  var subtitle=new Label{Text="СОСТОЯНИЕ СЕРВЕРОВ",Dock=DockStyle.Top,Height=35,Font=strong,ForeColor=blue};
+  LayoutScale(bar);
+  overview=new SummaryStrip();overview.Attach(OpenMetric);
+  var subtitle=new Label{Text="СОСТОЯНИЕ СЕРВЕРОВ",Dock=DockStyle.Top,Height=Px(35),Font=strong,ForeColor=blue};
   cardStack=new FlowLayoutPanel{BackColor=paper,Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};
   cardStack.ClientSizeChanged+=delegate{ResizeTiles();};
 
@@ -136,7 +137,7 @@ partial class Desk {
   };
  }
  void ResizeTiles(){
-  int w=Math.Max(580,cardStack.ClientSize.Width-12);
+  int w=Math.Max(Px(580),cardStack.ClientSize.Width-Px(12));
   foreach(var tile in tiles.Values)tile.Adapt(w);
  }
  void Summary(){

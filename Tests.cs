@@ -116,7 +116,24 @@ partial class Desk {
     day.Stopped.Add(row[1]);day.Stopped.Add(row[1]);day.Stopped.Add(ctrl[1]);day.Stopped.Add("unrelated");
     f.UpdateSummary();if(f.overview.Cards[3].Value!="1")throw new Exception("Distinct PCs");
     day.Day=DateTime.Today.AddDays(-1);if(f.Today().Samples!=0)throw new Exception("Midnight");
+    var pc2=MachineRow("Offline","offline.example.test","515");
+    f.machines.Add(pc2);f.stateCache[pc2[1]]=new MachineInfo{Network="Не в сети"};
+    f.StartPosition=System.Windows.Forms.FormStartPosition.Manual;f.Location=new System.Drawing.Point(-6000,-6000);
+    f.ShowInTaskbar=false;f.Opacity=0;f.Show();System.Windows.Forms.Application.DoEvents();
+    foreach(Metric metric in Enum.GetValues(typeof(Metric))){
+     f.tabs.SelectedTab=f.monitoring;f.UpdateSummary();
+     f.managementFilters.Search.Text="stale";f.homeTable.Start=100;f.homeTable.IpOrder=-1;
+     f.homeTable.NetworkFilter="Нет DNS";f.managementFilters.Mode=2;
+     f.overview.Links[(int)metric].PerformClick();
+     var result=f.homeTable;
+     if(f.tabs.SelectedTab!=f.managementPage||result.Start!=0||result.IpOrder!=0||f.managementFilters.Search.Text!="")throw new Exception("Navigation "+metric);
+     if(result.Items.Count!=(metric==Metric.PC?2:1))throw new Exception("Dashboard count "+metric);
+     if(result.Items[0].Tag!=(metric==Metric.Controller?ctrl:metric==Metric.Offline?pc2:row))throw new Exception("Dashboard row "+metric);
+    }
+    f.homeTable.SetNetwork("");f.managementFilters.Mode=0;
+    f.machines.Remove(pc2);f.stateCache.Remove(pc2[1]);
     f.machines.Remove(ctrl);f.stateCache.Remove(ctrl[1]);
+    Console.WriteLine("All four dashboard clicks, clearing previous filters and first page OK");
     f.tabs.SelectedIndex=2;
     var tab=f.homeTable;
     var second=MachineRow("Second","second.example.test","515");
@@ -194,6 +211,10 @@ partial class Desk {
      foreach(int j in new[]{6,3,0,7,1,4,5,2,8})if((mask&(1<<j))!=0){
       if((int)window.tabs.TabPages[i].Tag!=j)throw new Exception("Index "+mask);
       window.tabs.SelectedIndex=i++;window.RenderCurrent();
+     }
+     if(mask==64){
+      window.catalogReady=true;window.UpdateSummary();window.OpenMetric(Metric.PC);
+      if(window.overview.Links[0].Enabled||window.tabs.SelectedTab!=window.monitoring)throw new Exception("Dashboard permissions");
      }
      if(window.tabs.TabCount!=i||EditSettings||Can(Grant.Admin))throw new Exception("Visibility "+mask);
     }

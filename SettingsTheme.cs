@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 partial class Desk{
@@ -7,8 +7,8 @@ partial class Desk{
   public bool Live;
   public ServerCard(){DoubleBuffered=true;BackColor=paper;ResizeRedraw=true;}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;int w=Width-4;
-   Box(g,Color.FromArgb(219,213,243),3,4,w,Height-5,20);
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);int w=Width-4;
+   Shadow(g,0,0,w,Height-5,20);
    Box(g,blue,0,0,w,Height-5,20);
    Box(g,Color.FromArgb(149,135,212),w/2-55,32,110,110,55);
    Box(g,Color.FromArgb(77,63,147),w/2-47,40,94,94,47);
@@ -30,8 +30,8 @@ partial class Desk{
  class ServerForm:Panel{
   public ServerForm(){DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;
-   Box(g,Color.FromArgb(222,217,245),2,4,Width-3,Height-5,20);
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);
+   Shadow(g,0,0,Width-4,Height-5,20);
    Box(g,Color.White,0,0,Width-4,Height-5,20);
    Box(g,blue,0,0,Width-4,46,18);Box(g,blue,0,23,Width-4,23,0);
    Txt(g,"ПАРАМЕТРЫ ПОДКЛЮЧЕНИЯ",strong,Color.White,24,0,Width-60,46);
@@ -41,7 +41,7 @@ partial class Desk{
  class BrandPanel:Panel{
   public BrandPanel(){Width=214;Dock=DockStyle.Left;BackColor=paper;DoubleBuffered=true;}
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);
    Box(g,blue,-20,0,Width+18,Height,22);
    Box(g,Color.FromArgb(139,124,210),57,Height/2-90,98,98,49);
    using(var font=new Font("Segoe MDL2 Assets",31))Txt(g,"\uE968",font,Color.White,57,Height/2-90,98,98,true);
@@ -56,7 +56,7 @@ partial class Desk{
   f.Controls.Add(new BrandPanel());
  }
  static void DialogTheme(Form f){
-  f.BackColor=paper;f.ForeColor=ink;
+  f.BackColor=paper;f.ForeColor=ink;LayoutScale(f);
   foreach(Control c in f.Controls){
    if(c is TextBox){var field=(TextBox)c;field.BorderStyle=BorderStyle.FixedSingle;field.ForeColor=ink;}
    if(c is Button&&c.Text=="Отмена")c.BackColor=lav;
@@ -64,4 +64,3 @@ partial class Desk{
   }
  }
 }
-

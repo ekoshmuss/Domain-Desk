@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -9,12 +9,12 @@ partial class Desk{
   public Reading Data=new Reading();
   public bool Busy;
   int slots;
-  public ServerTile(Server s){Source=s;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;Margin=new Padding(0,0,0,12);Height=138;}
+  public ServerTile(Server s){Source=s;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;Margin=new Padding(0,0,0,Px(12));Height=138;}
   public void Display(Reading value){Data=value;Adapt(Width);Invalidate();}
   public void Adapt(int w){
-   slots=w>=1010?3:2;
+   slots=Dip(w)>=1010?3:2;
    int rows=Math.Max(1,(Data.Disks.Count+slots-1)/slots);
-   Size=new Size(w,128+(rows-1)*97+(Data.Error!=""||Data.Warning!=""?32:0));
+   Size=new Size(w,Px(128+(rows-1)*97+(Data.Error!=""||Data.Warning!=""?32:0)));
   }
   static Color Usage(double? n,Color baseColor){return n>=90?coral:n>=75?Color.FromArgb(245,161,62):baseColor;}
   static void Gauge(Graphics g,int x,int y,int w,string caption,double? number,string sub,Color color){
@@ -28,9 +28,9 @@ partial class Desk{
    Txt(g,caption,strong,ink,x+2,y+61,w-4,18,true);Txt(g,sub,mini,blue,x+2,y+78,w-4,18,true);
   }
   protected override void OnPaint(PaintEventArgs e){
-   var g=e.Graphics;int w=Width-4;
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);int w=Width-4;
    if(w<480||slots==0)return;
-   Box(g,Color.FromArgb(222,217,245),2,3,w,Height-4,18);
+   Shadow(g,0,0,w,Height-4,18);
    Box(g,pale,0,0,w,Height-4,18);
    int label=Math.Min(279,(int)(w*.252)),meter=Math.Min(158,(int)(w*.155)),x=14;
    var live=Data.Available;Color hue=live==true?aqua:live==false?coral:lav;

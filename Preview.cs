@@ -36,7 +36,7 @@ partial class Desk{
    foreach(var pair in f.stateCache)if(pair.Value.Session==""){var sample=new SessionInfo();sample.Add(8,"Console",0,"user"+pair.Key.Split('.')[0].Split('-')[1]);pair.Value.SetSession(sample);}
    f.status.Text="Компьютеров    48      Пользователей    125      •      Просмотр с согласием";
    foreach(int i in new[]{0,4,5,6,7,8,9,10,11}){
-    f.ClientSize=i==6||i==9?new Size(964,600):new Size(1350,785);
+    f.ClientSize=i==6||i==9?new Size(Px(964),Px(600)):new Size(Px(1350),Px(785));
     int tag=i==10?8:i==11?5:i==6?0:i==4?4:i==5?5:i==7||i==9?6:i==8?7:i;f.tabs.SelectedTab=f.tabs.TabPages.Find(t=>(int)t.Tag==tag);f.RenderCurrent();
     if(i==11)f.OpenEditor(0);
     if(i==7||i==9){

@@ -22,7 +22,7 @@ partial class Desk {
    FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;
    bool ask=type==NoticeKind.Confirm||type==NoticeKind.Force;
    var body=new Label{Text=details,UseMnemonic=false,TextAlign=ContentAlignment.MiddleCenter,ForeColor=ink,Font=normal,Left=24,Top=168,Width=492};
-   body.Height=Math.Max(44,body.GetPreferredSize(new Size(492,0)).Height+12);
+   body.Height=Math.Max(44,Dip(body.GetPreferredSize(new Size(Px(492),0)).Height)+12);
    ClientSize=new Size(540,body.Bottom+82);Controls.Add(body);
    var close=Btn("×",32,delegate{DialogResult=DialogResult.Cancel;});
    close.SetBounds(496,11,32,32);close.BackColor=lav;((SoftButton)close).Surface=blue;((SoftButton)close).Glyph="\uE711";close.AccessibleName="Закрыть";Controls.Add(close);
@@ -34,6 +34,7 @@ partial class Desk {
     yes.SetBounds(248,Height-61,218,39);yes.BackColor=type==NoticeKind.Force?coral:blue;
     Controls.Add(yes);
    }else AcceptButton=cancel;
+   LayoutScale(this);
    using(var path=new GraphicsPath()){
     path.AddArc(0,0,32,32,180,90);path.AddArc(Width-32,0,32,32,270,90);
     path.AddArc(Width-32,Height-32,32,32,0,90);path.AddArc(0,Height-32,32,32,90,90);
@@ -42,7 +43,7 @@ partial class Desk {
   }
   protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
   protected override void OnPaint(PaintEventArgs e){
-   base.OnPaint(e);var g=e.Graphics;
+   base.OnPaint(e);var g=Canvas(e.Graphics);int Width=Dip(this.Width);
    Box(g,blue,0,0,Width,54,0);
    Txt(g,"\uE7F4",symbol,Color.White,20,0,32,54,true);
    Txt(g,kind==NoticeKind.Confirm||kind==NoticeKind.Force?"ПОДТВЕРЖДЕНИЕ":"РЕЗУЛЬТАТ",strong,Color.White,61,0,410,54);
@@ -85,13 +86,14 @@ partial class Desk {
    var close=Btn("×",31,delegate{Close();});close.SetBounds(492,12,32,32);close.AccessibleName="Закрыть";close.BackColor=lav;((SoftButton)close).Surface=blue;((SoftButton)close).Glyph="\uE711";Controls.Add(close);
    KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)Close();};
    Deactivate+=delegate{if(Visible&&!Disposing&&Choice<0)BeginInvoke(new Action(Close));};
+   LayoutScale(this);
    using(var path=new GraphicsPath()){
     path.AddArc(0,0,32,32,180,90);path.AddArc(Width-32,0,32,32,270,90);path.AddArc(Width-32,Height-32,32,32,0,90);path.AddArc(0,Height-32,32,32,90,90);path.CloseFigure();Region=new Region(path);
    }
   }
   protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
   protected override void OnPaint(PaintEventArgs e){
-   base.OnPaint(e);var g=e.Graphics;Box(g,blue,0,0,Width,56,0);
+   base.OnPaint(e);var g=Canvas(e.Graphics);int Width=Dip(this.Width);Box(g,blue,0,0,Width,56,0);
    Txt(g,"\uE7F4",symbol,Color.White,20,0,32,56,true);
    Txt(g,commands?"КОМАНДЫ":"ПОДКЛЮЧЕНИЕ",strong,Color.White,61,0,405,56);
    Txt(g,host,big,ink,22,60,Width-44,53,true);

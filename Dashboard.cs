@@ -50,29 +50,88 @@ partial class Desk {
   if(IsDisposed||stats!=Today())return;
   stats.Stopped=names;UpdateSummary();
  }
+ enum Metric{PC,Controller,Online,Offline}
+ FilterBar managementFilters;
+ Sheet managementPage;
+ void OpenMetric(Metric metric){
+  if(!tabs.Enabled||!catalogReady||homeTable==null||!ShowTab(Grant.Home))return;
+  managementFilters.Mode=metric==Metric.PC?1:metric==Metric.Controller?2:0;
+  homeTable.NetworkFilter=metric==Metric.Online?"В сети":metric==Metric.Offline?"Не в сети":"";
+  homeTable.IpOrder=0;homeTable.Start=0;
+  managementFilters.Search.Clear();managementFilters.Invalidate();
+  tabs.SelectedTab=managementPage;homeTable.Focus();
+ }
+ class MetricButton:Button{
+  public bool Primary,Hot;
+  public string Extra="";
+  public MetricButton(){
+   DoubleBuffered=true;BackColor=Color.White;FlatStyle=FlatStyle.Flat;
+   FlatAppearance.BorderSize=0;UseMnemonic=false;TabStop=true;
+  }
+  protected override void OnMouseEnter(EventArgs e){Hot=true;Invalidate();base.OnMouseEnter(e);}
+  protected override void OnMouseLeave(EventArgs e){Hot=false;Invalidate();base.OnMouseLeave(e);}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(Color.White);
+   bool highlight=Enabled&&(Hot||Focused);
+   if(highlight)Box(g,paper,0,0,Width,Height,9);
+   var color=highlight?blue:ink;
+   int w=Width-(Enabled?27:12);
+   if(Primary){
+    Txt(g,Text,big,color,7,0,w,Extra==""?Height:34);
+    if(Extra!="")Txt(g,Extra,normal,color,7,32,w,Height-32);
+   }else Txt(g,Text,Width<201?mini:strong,color,7,0,w,Height);
+   if(Enabled)Txt(g,"\uE76C",smallIcon,highlight?blue:lav,Width-23,0,20,Height,true);
+  }
+ }
  class SummaryStrip:Control{
+  public readonly MetricButton[] Links=new MetricButton[4];
+  int Gap{get{return Dip(Width)<900?8:14;}}
+  int CardWidth{get{return (Dip(Width)-3*Gap-5)/4;}}
+  public void Attach(Action<Metric> open){
+   for(int i=0;i<Links.Length;i++){
+    var metric=(Metric)i;
+    var b=Links[i]=new MetricButton{Primary=i==0||i==2,TabIndex=i};
+    b.Click+=delegate{open(metric);};Controls.Add(b);
+   }
+   Arrange();
+  }
+  void Arrange(){
+   if(Links[3]==null)return;
+   int w=CardWidth,x=w+Gap+7,y=x+w+Gap;
+   Links[0].SetBounds(Px(x),Px(51),Px(w-14),Px(63));Links[1].SetBounds(Px(x),Px(123),Px(w-14),Px(38));
+   Links[2].SetBounds(Px(y),Px(49),Px(w-14),Px(37));Links[3].SetBounds(Px(y),Px(86),Px(w-14),Px(31));
+  }
+  protected override void OnResize(EventArgs e){base.OnResize(e);Arrange();}
+  public void RefreshLinks(bool allowed){
+   string[] values={Cards[1].Value,Cards[1].Note,Cards[2].Value,Cards[2].Line};
+   for(int i=0;i<Links.Length;i++){
+    var b=Links[i];b.Extra=i==0?Cards[1].Line:"";
+    b.Text=values[i];b.AccessibleName=(i==0?"Персональные ПК   ":"")+values[i];
+    b.Enabled=allowed;b.Cursor=allowed?Cursors.Hand:Cursors.Default;
+   }
+  }
   public class Tile{
    public string Title,Value,Line,Note,Icon;
    public Color Color;
   }
   public Tile[] Cards=new Tile[0];
-  public SummaryStrip(){Height=190;Dock=DockStyle.Top;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;}
+  public SummaryStrip(){Height=Px(190);Dock=DockStyle.Top;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;}
   protected override void OnPaint(PaintEventArgs e){
-   if(Width<450)return;
-   var g=e.Graphics;
-   int gap=Width<900?8:14;
-   int w=(Width-3*gap-5)/4;
+   if(Dip(this.Width)<450)return;
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);
+   int gap=Gap;
+   int w=CardWidth;
    for(int i=0;i<Cards.Length;i++){
     var t=Cards[i];int x=i*(w+gap);
-    Box(g,Color.FromArgb(226,221,247),x+2,3,w,167,17);
+    Shadow(g,x,0,w,167,17);
     Box(g,Color.White,x,0,w,167,17);
     Box(g,t.Color,x+13,14,31,31,10);
     Txt(g,t.Icon,smallIcon,Color.White,x+13,14,31,31,true);
     Txt(g,t.Title,w<211?mini:strong,ink,x+51,12,w-56,35);
-    Txt(g,t.Value,big,ink,x+14,53,w-25,36);
-    Txt(g,t.Line,normal,ink,x+14,89,w-22,25);
+    if(i!=1&&i!=2)Txt(g,t.Value,big,ink,x+14,53,w-25,36);
+    if(i!=1&&i!=2)Txt(g,t.Line,normal,ink,x+14,89,w-22,25);
     Box(g,pale,x+14,119,w-28,1,0);
-    Txt(g,t.Note,mini,blue,x+14,126,w-22,32);
+    if(i!=1)Txt(g,t.Note,mini,blue,x+14,126,w-22,32);
    }
   }
  }
@@ -97,6 +156,7 @@ partial class Desk {
    new SummaryStrip.Tile{Title="Сеть",Value=catalogReady?on+" в сети":"—",Line=catalogReady?"Не в сети   "+off:missing,Note=!catalogReady?"Без проверки":checkedRows<machines.Count?"Проверено   "+checkedRows+" / "+machines.Count:"Без ответа / DNS   "+unknown,Icon="\uE701",Color=aqua},
    new SummaryStrip.Tile{Title="Сегодня",Value=events?stops.ToString():stats==null?"—":stats.Average,Line=events?"Завершали работу":"Средняя доступность",Note=events?"С учётом перезапусков":"За время наблюдения",Icon="\uE9D9",Color=events?coral:mint}
   };
+  overview.RefreshLinks(catalogReady&&homeTable!=null&&ShowTab(Grant.Home));
   overview.Invalidate();
  }
 }

@@ -114,7 +114,7 @@ partial class Desk {
   var ok=Btn("Обновить",155,delegate{f.DialogResult=DialogResult.OK;});
   var cancel=Btn("Отмена",125,delegate{f.DialogResult=DialogResult.Cancel;});
   ok.Location=new Point(27,151);cancel.Location=new Point(197,151);cancel.BackColor=lav;
-  f.Controls.AddRange(new Control[]{ok,cancel});f.CancelButton=cancel;f.AcceptButton=ok;return f;
+  f.Controls.AddRange(new Control[]{ok,cancel});f.CancelButton=cancel;f.AcceptButton=ok;LayoutScale(f);return f;
  }
  void AboutPage(){
   var page=new Sheet("О приложении"){Tag=8,BackColor=paper};
@@ -128,6 +128,7 @@ partial class Desk {
   var check=Btn("Проверить обновление",240,delegate{});
   check.Location=new Point(30,147);check.BackColor=aqua;
   card.Controls.AddRange(new Control[]{check,msg});
+  foreach(Control child in page.Controls)LayoutScale(child);
   check.Click+=async delegate{
    check.Enabled=false;
    try{

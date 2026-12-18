@@ -79,15 +79,15 @@ partial class Desk {
   if(IsDisposed||Disposing)return;
   if(toast!=null&&!toast.IsDisposed)toast.Close();
   var area=Screen.FromControl(this).WorkingArea;
-  int width=Math.Min(430,area.Width-24);
-  int height=Math.Min(300,Math.Max(125,76+TextRenderer.MeasureText(detail,Font,new Size(width-40,1000),TextFormatFlags.WordBreak).Height));
+  int width=Math.Min(Px(430),area.Width-Px(24));
+  int height=Math.Min(Px(300),Math.Max(Px(125),Px(76)+TextRenderer.MeasureText(detail,Font,new Size(width-Px(40),Px(1000)),TextFormatFlags.WordBreak).Height));
   var note=new Notice{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,TopMost=true,ShowInTaskbar=false,BackColor=ink,Font=Font};
   note.Bounds=new Rectangle(area.Right-width-14,area.Bottom-height-14,width,height);
   note.Controls.Add(new Panel{Dock=DockStyle.Left,Width=5,BackColor=coral});
-  note.Controls.Add(new Label{Text=title,AutoEllipsis=true,ForeColor=Color.White,Font=new Font(Font,FontStyle.Bold),Left=20,Top=14,Width=width-70,Height=26});
-  var body=new Label{Text=detail,ForeColor=Color.WhiteSmoke,Left=20,Top=46,Width=width-38,Height=height-54,AutoEllipsis=true,UseMnemonic=false};
+  note.Controls.Add(new Label{Text=title,AutoEllipsis=true,ForeColor=Color.White,Font=new Font(Font,FontStyle.Bold),Left=Px(20),Top=Px(14),Width=width-Px(70),Height=Px(26)});
+  var body=new Label{Text=detail,ForeColor=Color.WhiteSmoke,Left=Px(20),Top=Px(46),Width=width-Px(38),Height=height-Px(54),AutoEllipsis=true,UseMnemonic=false};
   note.Controls.Add(body);
-  var close=Btn("×",32,delegate{note.Close();});close.SetBounds(width-43,10,32,32);close.AccessibleName="Закрыть";((SoftButton)close).Glyph="\uE711";close.BackColor=note.BackColor;note.Controls.Add(close);
+  var close=Btn("×",32,delegate{note.Close();});close.SetBounds(width-Px(43),Px(10),Px(32),Px(32));close.AccessibleName="Закрыть";((SoftButton)close).Glyph="\uE711";close.BackColor=note.BackColor;note.Controls.Add(close);
   var timer=new Timer{Interval=10000};timer.Tick+=delegate{note.Close();};note.FormClosed+=delegate{timer.Dispose();};
   toast=note;note.Show();timer.Start();
  }
