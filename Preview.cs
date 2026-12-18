@@ -18,7 +18,7 @@ partial class Desk{
   }
   using(var f=new Desk(true)){
    f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-6000,-6000);f.ShowInTaskbar=false;f.Opacity=0;f.Show();
-   f.Health(true);
+   f.Health(true);f.catalogReady=true;f.Today().Sample("В сети");f.Today().Sample("В сети");f.Today().Sample("Нет ответа");
    foreach(var kind in new[]{NoticeKind.Confirm,NoticeKind.Success,NoticeKind.Force})using(var modal=new CommandNotice(kind,kind==NoticeKind.Success?"Команда успешно выполнена":kind==NoticeKind.Force?"Завершить сеансы пользователей?":"Перезагрузить компьютер?",kind==NoticeKind.Success?"Перезагрузить компьютер • work-02.corp.local\r\nWindows приняла команду.":"work-02.corp.local   /   192.0.2.6\r\nАктивные пользователи могут потерять несохранённые изменения.","Перезагрузить")){
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
     using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+kind+".png");}
@@ -37,7 +37,7 @@ partial class Desk{
    f.status.Text="Компьютеров    48      Пользователей    125      •      Просмотр с согласием";
    foreach(int i in new[]{0,4,5,6,7,8,9,10,11}){
     f.ClientSize=i==6||i==9?new Size(964,600):new Size(1350,785);
-    f.tabs.SelectedIndex=i==10?8:i==11?7:i==6?0:i==4?5:i==5?7:i==7||i==9?4:i==8?6:i;f.RenderCurrent();
+    int tag=i==10?8:i==11?5:i==6?0:i==4?4:i==5?5:i==7||i==9?6:i==8?7:i;f.tabs.SelectedTab=f.tabs.TabPages.Find(t=>(int)t.Tag==tag);f.RenderCurrent();
     if(i==11)f.OpenEditor(0);
     if(i==7||i==9){
      int k=0;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Management;
 using System.Linq;
 using System.Collections.Generic;
@@ -100,17 +100,20 @@ partial class Desk {
  bool demoMonitor;
  void OpenDashboard(bool demo){
   demoMonitor=demo;
-  monitoring=new Sheet("Состояние серверов"){Tag=6,BackColor=paper};
+  monitoring=new Sheet("Дашборд"){Tag=6,BackColor=paper};
   var bar=new Panel{Dock=DockStyle.Top,Height=88};
-  var title=new Label{Text="СОСТОЯНИЕ СЕРВЕРОВ",Font=big,ForeColor=blue,AutoSize=true,Left=0,Top=26};
-  var refresh=(SoftButton)Btn("",37,delegate{RefreshDashboard(true);});
-  refresh.Circle=true;refresh.Glyph="\uE72C";refresh.BackColor=lav;refresh.Location=new System.Drawing.Point(294,24);refresh.AccessibleName="Обновить все контроллеры";
-  monitorInfo=new Label{Dock=DockStyle.Right,Width=390,TextAlign=System.Drawing.ContentAlignment.MiddleRight,ForeColor=ink,Font=normal};
-  bar.Controls.AddRange(new Control[]{title,refresh,monitorInfo});
+  var title=new Label{Text="ДАШБОРД",Font=big,ForeColor=blue,AutoSize=true,Left=0,Top=26};
+  var refresh=(SoftButton)Btn("",37,async delegate{if(!demo){await RefreshAD();RefreshDashboard(true);}});
+  refresh.Circle=true;refresh.Glyph="\uE72C";refresh.BackColor=lav;refresh.Location=new System.Drawing.Point(151,24);refresh.AccessibleName="Обновить все контроллеры";
+  monitorInfo=new Label{Dock=DockStyle.Right,Width=260,TextAlign=System.Drawing.ContentAlignment.MiddleRight,ForeColor=ink,Font=normal};
+  dashboardPicker=Btn("Контроллер ▾",187,Choose);dashboardPicker.SetBounds(202,24,187,37);
+  bar.Controls.AddRange(new Control[]{title,refresh,dashboardPicker,monitorInfo});
+  overview=new SummaryStrip();
+  var subtitle=new Label{Text="СОСТОЯНИЕ СЕРВЕРОВ",Dock=DockStyle.Top,Height=35,Font=strong,ForeColor=blue};
   cardStack=new FlowLayoutPanel{BackColor=paper,Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};
   cardStack.ClientSizeChanged+=delegate{ResizeTiles();};
-  cardStack.SizeChanged+=delegate{ResizeTiles();};
-  monitoring.Controls.Add(cardStack);monitoring.Controls.Add(bar);tabs.Add(monitoring);
+
+  monitoring.Controls.Add(cardStack);monitoring.Controls.Add(subtitle);monitoring.Controls.Add(overview);monitoring.Controls.Add(bar);tabs.Add(monitoring);
   monitorClock=new Timer{Interval=30000};
   monitorClock.Tick+=delegate{RefreshDashboard(false);};
   Disposed+=delegate{monitorClock.Dispose();};
@@ -133,16 +136,17 @@ partial class Desk {
   };
  }
  void ResizeTiles(){
-  int w=Math.Max(630,cardStack.Width-SystemInformation.VerticalScrollBarWidth-10);
+  int w=Math.Max(580,cardStack.ClientSize.Width-12);
   foreach(var tile in tiles.Values)tile.Adapt(w);
  }
  void Summary(){
-  int count=tiles.Values.Count(t=>t.Data.Available==true);
-  monitorInfo.Text="Доступно   "+count+" из "+tiles.Count+"      •      Обновление каждые 30 с";
+
+  monitorInfo.Text="Серверы   •   каждые 30 с";UpdateSummary();
  }
  void RefreshDashboard(bool force){
   if(demoMonitor||!Visible||!tabs.Enabled||tabs.SelectedTab!=monitoring||!ShowTab(Grant.Monitor))return;
   try{Require((Grant)0);}catch(Exception ex){monitorClock.Stop();Failure("Мониторинг",ex.Message);return;}
+  UpdateDaily();
   foreach(var pair in tiles.ToArray()){
    if(!force&&(DateTime.Now-pair.Value.Data.Time).TotalSeconds<15)continue;
    if(loading.Add(pair.Key))RefreshTile(pair.Key,pair.Value,force);
@@ -176,4 +180,3 @@ partial class Desk {
   }
  }
 }
-

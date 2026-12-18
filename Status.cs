@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Collections.Generic;
 using System.Drawing;
@@ -132,6 +132,9 @@ partial class Desk {
     result.NeedsSession=false;
    else result=await Task.Run(()=>NetworkState(host,dns,sleep));
    if(IsDisposed||stamp!=generation||!tabs.Enabled)return;
+   if(background&&monitoring!=null&&tabs.SelectedTab==monitoring){
+    var today=Today();if(today!=null)today.Sample(result.Network);
+   }
    result.NeedsSession=background&&result.Network=="В сети";
    ApplyState(host,result);
    if(background||result.Network!="В сети")return;
@@ -164,9 +167,10 @@ partial class Desk {
   timer.Tick+=delegate{
    if(!tabs.Enabled||IsDisposed)return;
    var list=machineLists.FirstOrDefault(x=>x.Visible);
-   if(list==null)return;
-   if(list==homeTable&&list.NeedsStates){
-    if(homeDirty){
+   bool dashboard=monitoring!=null&&tabs.SelectedTab==monitoring&&catalogReady;
+   if(list==null&&!dashboard)return;
+   if(dashboard||(list==homeTable&&list.NeedsStates)){
+    if(!dashboard&&homeDirty){
      var selected=list.Pick==null?null:list.Pick.Tag;
      renders[0]();
      if(selected!=null)list.Selected=list.Items.FindIndex(i=>ReferenceEquals(i.Tag,selected));
@@ -180,6 +184,7 @@ partial class Desk {
      RunStatus(host,generation,true);
     }
    }
+   if(dashboard){UpdateSummary();return;}
    int first=list.Start;
    for(int i=first;i<list.End;i++){
     var item=list.Items[i];
@@ -202,7 +207,3 @@ partial class Desk {
   finally{if(background)backgroundPending--;}
  }
 }
-
-
-
-

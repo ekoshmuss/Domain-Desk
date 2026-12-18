@@ -118,6 +118,7 @@ partial class Desk {
  }
  void UpdateHeader(){
   rail.Invalidate();heading.Text="DomainDesk     /     "+localName+(active<0?"":"      ·      "+servers[active].Label);
+  if(dashboardPicker!=null)dashboardPicker.Text=active<0?"Контроллер ▾":servers[active].Name+"  ▾";
   if(selector==null)return;
   selector.Text=active<0?"Контроллер ▾":servers[active].Name+"  ▾";
   selector.AutoEllipsis=true;
@@ -128,7 +129,7 @@ partial class Desk {
   machines.Clear();people.Clear();
   foreach(var update in syncButtons)update();
   foreach(int i in new[]{0,1,3,7})renders[i]();
-  if(active>=0&&tabs.TabCount>0)tabs.SelectedIndex=0;
+  if(active>=0&&tabs.SelectedTab==serverPage)tabs.SelectedIndex=0;
   await RefreshAD();
  }
  void Choose(object sender,EventArgs e){
@@ -149,6 +150,6 @@ partial class Desk {
   }
   if(menu.Items.Count==0)menu.Items.Add("Нет контроллеров").Enabled=false;
   menu.Closed+=delegate{BeginInvoke(new Action(menu.Dispose));};
-  menu.Show(selector,new Point(0,selector.Height));
+  var anchor=(Control)sender;menu.Show(anchor,new Point(0,anchor.Height));
  }
 }

@@ -55,7 +55,7 @@ partial class Desk {
  }
  class Rail:Control{
   Desk app;int hover=-1;
-  string[] icons={"\uE80F","\uE716","\uE81C","\uE735","\uE77B","\uE713","\uE9D9","\uE756","\uE946"};
+  string[] icons={"\uE7F4","\uE716","\uE81C","\uE735","\uE77B","\uE713","\uE80F","\uE756","\uE946"};
 
   public Rail(Desk owner){
    app=owner;Width=208;Dock=DockStyle.Left;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;
@@ -63,7 +63,7 @@ partial class Desk {
   }
 
   int Step{get{return Math.Min(51,Math.Max(30,(Height-(Height>660?282:201))/Math.Max(1,app.tabs.TabCount)));}}
-  int Y(int i){return 92+i*Step+((int)app.tabs.TabPages[i].Tag>=4?10:0);}
+  int Y(int i){return 92+i*Step+(i>=4?10:0);}
   protected override void OnPaint(PaintEventArgs e){
    var g=e.Graphics;bool full=Width>=185;int w=Width-5;
    Box(g,Color.FromArgb(220,215,244),-22,2,w+26,Height-3,22);

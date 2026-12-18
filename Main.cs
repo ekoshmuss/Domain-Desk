@@ -21,15 +21,15 @@ partial class Desk {
   poll.Tick+=async delegate{await MonitorServer();};
   FormClosed+=delegate{poll.Dispose();if(toast!=null&&!toast.IsDisposed)toast.Close();};
   if(ShowTab(Grant.Favorites)&&File.Exists(stars))fav.UnionWith(File.ReadAllLines(stars));
-  if(ShowTab(Grant.Home))Page("Главное",0);
-  if(ShowTab(Grant.DirectoryTab))Page("Пользователи AD",1);
-  if(ShowTab(Grant.Events))Page("Журнал",2);
-  if(ShowTab(Grant.Favorites))Page("Избранное",3);
   if(ShowTab(Grant.Monitor))OpenDashboard(preview);
-  if(ShowTab(Grant.Operators))AccountsPage();
+  if(ShowTab(Grant.Favorites))Page("Избранное",3);
+  if(ShowTab(Grant.Home))Page("Управление",0);
   if(ShowTab(Grant.Commands))Page("Команды",7);
+  if(ShowTab(Grant.DirectoryTab))Page("Пользователи AD",1);
+  if(ShowTab(Grant.Operators))AccountsPage();
   resetEditor=delegate{};
   if(ShowTab(Grant.ConfigTab))SetupServers();
+  if(ShowTab(Grant.Events))Page("Журнал",2);
   UpdateHeader();Health(null);
   FinishLayout(preview);
  }
@@ -43,17 +43,17 @@ partial class Desk {
   }
   RenderCurrent();
 
-  if(!preview&&machineLists.Count>0)StartStatus();
+  if(!preview&&(machineLists.Count>0||monitoring!=null))StartStatus();
   if(!preview)Shown+=async delegate{poll.Start();await RefreshAD();};
  }
  async Task RefreshAD(){
   if(String.IsNullOrEmpty(domain)){status.Text=EditSettings?"Домен не настроен. Откройте «Настройки».":"Домен не настроен. Обратитесь к администратору.";if(EditSettings)tabs.SelectedTab=tabs.TabPages.Find(t=>(int)t.Tag==5);return;}
-  generation++;stateCache.Clear();sleepEvents.Clear();Health(null);tabs.Enabled=false;status.Text="Чтение Active Directory…";endpoint=null;
+  generation++;catalogReady=false;stateCache.Clear();sleepEvents.Clear();Health(null);tabs.Enabled=false;status.Text="Чтение Active Directory…";endpoint=null;
   try{
-   bool computers=ShowTab(Grant.Home)||ShowTab(Grant.Favorites)||ShowTab(Grant.Commands);
+   bool computers=ShowTab(Grant.Monitor)||ShowTab(Grant.Home)||ShowTab(Grant.Favorites)||ShowTab(Grant.Commands);
    var m=await Task.Run(()=>{if(computers||ShowTab(Grant.DirectoryTab))Check();else endpoint=Probe(domain,controller);return computers?DirectoryRows(false):new List<string[]>();});
-   if(!ShowTab(Grant.Home)&&!ShowTab(Grant.Commands))m=m.Where(row=>fav.Contains(row[1])).ToList();
-   Health(true);machines=m;people.Clear();renders[0]();
+   if(!ShowTab(Grant.Monitor)&&!ShowTab(Grant.Home)&&!ShowTab(Grant.Commands))m=m.Where(row=>fav.Contains(row[1])).ToList();
+   Health(true);machines=m;catalogReady=true;people.Clear();renders[0]();
    if(computers)sleepEvents=await Task.Run(()=>ReadPowerEvents());
    if(ShowTab(Grant.DirectoryTab))people=await Task.Run(()=>DirectoryRows(true));
    status.Text="Компьютеров    "+machines.Count+"      Пользователей    "+people.Count+"      •      "+(!ViewAvailable?"Просмотр недоступен":WithoutConsent?(WithConsent?"Два режима просмотра":"Просмотр без запроса"):"Просмотр с согласием");
@@ -100,7 +100,7 @@ partial class Desk {
   });
   bar.Add("\uE72C","Обновить",lav,async delegate{if(index==2)render();else await RefreshAD();});
   if(devices){
-   machineLists.Add(list);list.Starred=host=>fav.Contains(host);
+   if(index==0)machineLists.Insert(0,list);else machineLists.Add(list);list.Starred=host=>fav.Contains(host);
    if(index==7){
     list.Icons=new[]{"\uE756"};list.Allowed=(r,c)=>Can(Grant.Execute);
     list.ActionClick=(r,c)=>ShowActions(list.Items[r].SubItems[1].Text,true);

@@ -145,10 +145,10 @@ partial class Desk {
     var cb=new CheckBox{Left=478,Top=top,AutoSize=true,Text=title,Checked=(defaults&right)!=0};
     boxes.Add(right,cb);f.Controls.Add(cb);top+=33;
    };
-   tab(Grant.Home,"Главное");tab(Grant.DirectoryTab,"Пользователи AD");
-   tab(Grant.Events,"Журнал");tab(Grant.Favorites,"Избранное");
-   tab(Grant.Monitor,"Состояние серверов");tab(Grant.Operators,"Пользователи");
-   tab(Grant.Commands,"Команды");tab(Grant.ConfigTab,"Настройки");tab(Grant.About,"О приложении");
+   tab(Grant.Monitor,"Дашборд");tab(Grant.Favorites,"Избранное");
+   tab(Grant.Home,"Управление");tab(Grant.Commands,"Команды");
+   tab(Grant.DirectoryTab,"Пользователи AD");tab(Grant.Operators,"Пользователи");
+   tab(Grant.ConfigTab,"Настройки");tab(Grant.Events,"Журнал");tab(Grant.About,"О приложении");
    boxes[Grant.Execute].CheckedChanged+=delegate{if(boxes[Grant.Execute].Checked)boxes[Grant.Commands].Checked=true;};
    f.Controls.Add(new Label{Left=475,Top=30,Width=266,Height=164,ForeColor=Color.DimGray,Text="Галочки справа определяют, какие вкладки увидит пользователь.\n\nУправлять учётными записями может только администратор. Настройки без права изменения открываются для чтения."});
    boxes[Grant.Settings].CheckedChanged+=delegate{if(boxes[Grant.Settings].Checked)boxes[Grant.ConfigTab].Checked=true;};

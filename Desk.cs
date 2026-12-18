@@ -27,7 +27,46 @@ partial class Desk : Form {
   var b=new SoftButton{Text=title,Width=width,Height=36,FlatStyle=FlatStyle.Flat,BackColor=blue,ForeColor=Color.White,Cursor=Cursors.Hand};
   b.FlatAppearance.BorderSize=0;b.Click+=click;return b;
  }
+ [DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr window);
+ [DllImport("user32.dll")]static extern bool IsIconic(IntPtr window);
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr window);
+ [DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr window,int command);
+ [DllImport("user32.dll")]static extern IntPtr GetLastActivePopup(IntPtr owner);
+ static string InstanceName(){
+  using(var identity=WindowsIdentity.GetCurrent())return @"Local\DomainDesk."+identity.User.Value;
+ }
+ static void RestoreExisting(){
+  using(var self=Process.GetCurrentProcess()){
+   for(int attempt=0;attempt<60;attempt++){
+    foreach(var other in Process.GetProcessesByName(self.ProcessName))using(other){
+     try{
+      if(other.Id==self.Id||other.SessionId!=self.SessionId)continue;
+      var root=other.MainWindowHandle;
+      if(root==IntPtr.Zero||!String.Equals(other.MainModule.FileName,Application.ExecutablePath,StringComparison.OrdinalIgnoreCase))continue;
+      const int SW_RESTORE=9;
+      if(IsIconic(root))ShowWindowAsync(root,SW_RESTORE);
+      var modal=GetLastActivePopup(root);
+      var front=modal!=IntPtr.Zero&&IsWindowVisible(modal)?modal:root;
+      if(front!=root&&IsIconic(front))ShowWindowAsync(front,SW_RESTORE);
+      SetForegroundWindow(front);
+      return;
+     }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+    }
+    System.Threading.Thread.Sleep(80);
+   }
+  }
+ }
  [STAThread] static void Main(){
+  using(var gate=new System.Threading.Mutex(false,InstanceName())){
+   bool acquired=false;
+   try{
+    try{acquired=gate.WaitOne(0);}catch(System.Threading.AbandonedMutexException){acquired=true;}
+    if(!acquired){RestoreExisting();return;}
+    RunDesk();
+   }finally{if(acquired)gate.ReleaseMutex();}
+  }
+ }
+ static void RunDesk(){
   ClearOldInstallers();
   Application.EnableVisualStyles();
   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);

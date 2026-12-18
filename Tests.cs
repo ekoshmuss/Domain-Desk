@@ -5,6 +5,13 @@ partial class Desk {
  public static void Test(){
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   try{
+   string gateName=InstanceName()+".Test."+Guid.NewGuid().ToString("N");
+   using(var primary=new System.Threading.Mutex(true,gateName)){
+    try{
+     bool second=System.Threading.Tasks.Task.Run(()=>{using(var gate=new System.Threading.Mutex(false,gateName)){if(!gate.WaitOne(0))return false;gate.ReleaseMutex();return true;}}).Result;
+     if(second)throw new Exception("Second instance accepted");
+    }finally{primary.ReleaseMutex();}
+   }
    if(MagicPacket("00:11:22:33:44:55").Length!=102)throw new Exception("MAC");
    if(PowerFlags(0,false)!=8||PowerFlags(1,false)!=2||PowerFlags(0,true)!=12||PowerFlags(1,true)!=6)throw new Exception("Power command flags");
    if(!RetryAfterWake(1722)||RetryAfterWake(5)||RetryAfterWake(1326))throw new Exception("Wake retry policy");
@@ -43,7 +50,7 @@ partial class Desk {
    Unlock(data,"operator","local-test");
    if(!Can(Grant.Execute)||!ShowTab(Grant.Monitor))throw new Exception("Admin migration");
    using(var f=new Desk(true)){var handle=f.tabs.Handle;Console.WriteLine(f.tabs.SelectedIndex);
-    if(f.tabs.TabCount!=9||f.tabs.SelectedIndex!=7||domain!=""||secret!="")throw new Exception();
+    if(f.tabs.TabCount!=9||(int)f.tabs.SelectedTab.Tag!=5||domain!=""||secret!="")throw new Exception();
     f.RefreshAD().GetAwaiter().GetResult();
    }
    workstationDns="192.0.2.2";controller="192.0.2.1";domain="corp.local";user=@"CORP\operator";secret="test-only";silent=true;
@@ -98,6 +105,19 @@ partial class Desk {
     f.renders[0]();
     var line=f.machineLists[0].Items[0];
     if(line.SubItems.Count!=6||line.SubItems[0].Text!="WORK-01"||line.SubItems[1].Text!=row[1]||line.SubItems[2].Text!="192.0.2.15"||line.SubItems[4].Text!="Вход не выполнен"||line.SubItems[5].Text!="Компьютер")throw new Exception("Computer columns");
+    if(f.tabs.SelectedTab!=f.monitoring||f.tabs.TabPages[1].Text!="Избранное"||f.tabs.TabPages[2].Text!="Управление")throw new Exception("Menu order");
+    f.catalogReady=true;
+    var ctrl=MachineRow("dc","dc.example.test","516");
+    f.machines.Add(ctrl);
+    f.stateCache[ctrl[1]]=new MachineInfo{Network="Нет ответа"};
+    var day=f.Today();day.Sample("В сети");day.Sample("Нет ответа");day.Sample("Нет DNS");
+    f.UpdateSummary();var cards=f.overview.Cards;
+    if(cards.Length!=4||cards[1].Value!="1"||!cards[1].Note.EndsWith("1")||cards[2].Value!="1 в сети"||cards[2].Line!="Не в сети   0"||cards[3].Value!="50%")throw new Exception("Summary statistics");
+    day.Stopped.Add(row[1]);day.Stopped.Add(row[1]);day.Stopped.Add(ctrl[1]);day.Stopped.Add("unrelated");
+    f.UpdateSummary();if(f.overview.Cards[3].Value!="1")throw new Exception("Distinct PCs");
+    day.Day=DateTime.Today.AddDays(-1);if(f.Today().Samples!=0)throw new Exception("Midnight");
+    f.machines.Remove(ctrl);f.stateCache.Remove(ctrl[1]);
+    f.tabs.SelectedIndex=2;
     var tab=f.homeTable;
     var second=MachineRow("Second","second.example.test","515");
     var third=MachineRow("Third","third.example.test","515");
@@ -171,7 +191,7 @@ partial class Desk {
     current.Rights=Grant.CustomTabs|(Grant)((mask&63)<<6)|(Grant)((mask&448)<<7);
     using(var window=new Desk(true)){
      int i=0;
-     foreach(int j in new[]{0,1,2,3,6,4,7,5,8})if((mask&(1<<j))!=0){
+     foreach(int j in new[]{6,3,0,7,1,4,5,2,8})if((mask&(1<<j))!=0){
       if((int)window.tabs.TabPages[i].Tag!=j)throw new Exception("Index "+mask);
       window.tabs.SelectedIndex=i++;window.RenderCurrent();
      }
@@ -183,7 +203,7 @@ partial class Desk {
    Console.WriteLine("All 512 tab combinations and computer states OK");
    Unlock(image,"manager","manage-test");
    using(var f=new Desk(true))using(var menu=f.ConnectionMenu("host")){
-    if(f.tabs.TabCount!=5||f.tabs.TabPages[4].Text!="Настройки"||menu.Items[0].Enabled||!menu.Items[1].Enabled)throw new Exception("Manager menu");
+    if(f.tabs.TabCount!=5||f.tabs.TabPages[3].Text!="Настройки"||menu.Items[0].Enabled||!menu.Items[1].Enabled)throw new Exception("Manager menu");
     try{f.Connect("host",true).GetAwaiter().GetResult();throw new Exception("View allowed");}catch(UnauthorizedAccessException){}
    }
    Unlock(image,"newlogin","local-test");
