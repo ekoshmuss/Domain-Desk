@@ -18,7 +18,7 @@ partial class Desk{
   }
   using(var f=new Desk(true)){
    f.StartPosition=FormStartPosition.Manual;f.Location=new Point(-6000,-6000);f.ShowInTaskbar=false;f.Opacity=0;f.Show();
-   f.Health(true);f.catalogReady=true;f.Today().Sample("В сети");f.Today().Sample("В сети");f.Today().Sample("Нет ответа");
+   f.Health(true);f.catalogReady=true;for(int n=0;n<400;n++)f.Today().Sample(n<370?"В сети":"Нет ответа");
    foreach(var kind in new[]{NoticeKind.Confirm,NoticeKind.Success,NoticeKind.Force})using(var modal=new CommandNotice(kind,kind==NoticeKind.Success?"Команда успешно выполнена":kind==NoticeKind.Force?"Завершить сеансы пользователей?":"Перезагрузить компьютер?",kind==NoticeKind.Success?"Перезагрузить компьютер • work-02.corp.local\r\nWindows приняла команду.":"work-02.corp.local   /   192.0.2.6\r\nАктивные пользователи могут потерять несохранённые изменения.","Перезагрузить")){
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
     using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+kind+".png");}
@@ -34,17 +34,17 @@ partial class Desk{
    for(int i=0;i<48;i++){
     string name=(i==0?"DC":i%3==0?"OFFICE":"WORK")+"-"+(i+1).ToString("00");
     string dns=name.ToLower()+".corp.local";
-    f.machines.Add(MachineRow(name,dns,i==0?"516":"515"));
-    f.stateCache[dns]=new MachineInfo{Address="192.0.2."+(i+4),Network=i%6<2?"В сети":networkNames[i%6-1],Session=new[]{"","Вход не выполнен","","Неизвестно","Сеанс отключён",""}[i%6]};
+    f.machines.Add(MachineRow(name,dns,i<4?"516":"515"));
+    f.stateCache[dns]=new MachineInfo{Address="192.0.2."+(i+4),Network=i<39?"В сети":i<43?"Нет ответа":i<45?"Не в сети":i<47?"Нет DNS":"Неизвестно",Session=new[]{"","Вход не выполнен","","Неизвестно","Сеанс отключён",""}[i%6]};
    }
    foreach(var pair in f.stateCache)if(pair.Value.Session==""){var sample=new SessionInfo();sample.Add(8,"Console",0,"user"+pair.Key.Split('.')[0].Split('-')[1]);pair.Value.SetSession(sample);}
    for(int n=0;n<8;n++)f.people.Add(new[]{"Пользователь "+(n+1),"user"+n,"Офис","user"+n+"@example.test","",n%3==1?"514":"512"});
    f.status.Text="Компьютеров    48      Пользователей    125      •      Просмотр с согласием";
-   foreach(int i in new[]{0,1,4,5,6,7,8,9,10,11,12,13,14}){
-    f.ClientSize=i==12?new Size(1920,1010):i==13?new Size(2540,1340):i==6||i==9||i==14?new Size(Px(964),Px(600)):new Size(Px(1350),Px(785));
-    int tag=i==14?5:i>=12?0:i==10?8:i==11?5:i==6?0:i==4?4:i==5?5:i==7||i==9?6:i==8?7:i;f.tabs.SelectedTab=f.tabs.TabPages.Find(t=>(int)t.Tag==tag);f.RenderCurrent();
+   foreach(int i in new[]{0,1,4,5,6,7,8,9,10,11,12,13,14,15}){
+    f.ClientSize=i==15?new Size(Px(1580),Px(922)):i==12?new Size(1920,1010):i==13?new Size(2540,1340):i==6||i==9||i==14?new Size(Px(964),Px(600)):new Size(Px(1350),Px(785));
+    int tag=i==15?6:i==14?5:i>=12?0:i==10?8:i==11?5:i==6?0:i==4?4:i==5?5:i==7||i==9?6:i==8?7:i;f.tabs.SelectedTab=f.tabs.TabPages.Find(t=>(int)t.Tag==tag);f.RenderCurrent();
     if(i==11||i==14)f.OpenEditor(0);
-    if(i==7||i==9){
+    if(i==7||i==9||i==15){
      int k=0;
      foreach(var server in servers){
       var data=new Reading{Target=server.Address,Time=DateTime.Today.AddHours(14).AddMinutes(32),Available=k!=3};

@@ -146,10 +146,15 @@ partial class Desk {
     f.stateCache[ctrl[1]]=new MachineInfo{Network="Нет ответа"};
     var day=f.Today();day.Sample("В сети");day.Sample("Нет ответа");day.Sample("Нет DNS");
     f.UpdateSummary();var cards=f.overview.Cards;
-    if(cards.Length!=3||cards[1].Value!="1"||!cards[1].Note.EndsWith("1")||String.Join(",",f.overview.Counts)!="1,1,0,0,0"||cards[2].Value!="50%")throw new Exception("Summary statistics");
+    if(cards.Length!=3||cards[1].Value!="2"||cards[1].Number(0)!="1"||cards[1].Number(1)!="1"||cards[0].Parts[2]!=servers.Count||cards[2].Parts[0]!=1||cards[2].Parts[1]!=1||String.Join(",",f.overview.Counts)!="1,1,0,0,0"||cards[2].Value!="50%")throw new Exception("Summary statistics");
     day.Stopped.Add(row[1]);day.Stopped.Add(row[1]);day.Stopped.Add(ctrl[1]);day.Stopped.Add("unrelated");
-    f.UpdateSummary();if(f.overview.Cards[2].Value!="1")throw new Exception("Distinct PCs");
+    f.UpdateSummary();if(f.overview.Cards[2].Value!="50%"||!f.overview.Cards[2].Note.EndsWith(": 1"))throw new Exception("Distinct PCs");
     day.Day=DateTime.Today.AddDays(-1);if(f.Today().Samples!=0)throw new Exception("Midnight");
+    f.UpdateSummary();
+    if(f.overview.Cards[2].Value!="—"||f.overview.Cards[2].Parts[0]!=0)throw new Exception("Empty daily chart");
+    f.Today().Sample("В сети");f.UpdateSummary();
+    if(f.overview.Cards[2].Value!="100%"||f.overview.Cards[2].Parts[1]!=0)throw new Exception("Full daily chart");
+    Console.WriteLine("Dashboard segments, pending servers, shutdown count, empty and full daily charts OK");
     var pc2=MachineRow("Offline","offline.example.test","515");
     var noDns=MachineRow("DNS","dns.example.test","515");
     var unknownPc=MachineRow("Pending","pending.example.test","515");

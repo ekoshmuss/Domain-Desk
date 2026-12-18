@@ -115,6 +115,7 @@ partial class Desk {
   cardStack.ClientSizeChanged+=delegate{ResizeTiles();};
 
   monitoring.Controls.Add(cardStack);monitoring.Controls.Add(subtitle);monitoring.Controls.Add(overview);monitoring.Controls.Add(bar);tabs.Add(monitoring);
+  monitoring.ClientSizeChanged+=delegate{overview.FitHeight();};overview.FitHeight();
   monitorClock=new Timer{Interval=30000};
   monitorClock.Tick+=delegate{RefreshDashboard(false);};
   Disposed+=delegate{monitorClock.Dispose();};

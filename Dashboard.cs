@@ -85,17 +85,13 @@ partial class Desk {
     return;
    }
    if(highlight)Box(g,paper,0,0,Width,Height,9);
-   var color=highlight?blue:ink;
-   int w=Width-(Enabled?27:12);
-   if(Primary){
-    Txt(g,Text,big,color,7,0,w,Extra==""?Height:34);
-    if(Extra!="")Txt(g,Extra,normal,color,7,32,w,Height-32);
-   }else Txt(g,Text,Width<201?mini:strong,color,7,0,w,Height);
-   if(Enabled)Txt(g,"\uE76C",smallIcon,highlight?blue:lav,Width-23,0,20,Height,true);
+   SummaryStrip.Legend(g,Primary?SummaryStrip.PcColor:SummaryStrip.DcColor,Extra,Text,0,Height/2,Width,Enabled);
   }
  }
  class SummaryStrip:Control{
   public readonly MetricButton[] Links=new MetricButton[7];
+  int Trim{get{return Parent!=null&&Dip(Parent.ClientSize.Height)<660?48:0;}}
+  public void FitHeight(){Height=Px(320-Trim);Arrange();Invalidate();}
   int Gap{get{return Dip(Width)<900?8:14;}}
   int CardWidth{get{return (Dip(Width)-2*Gap-5)/3;}}
   public void Attach(Action<Metric> open){
@@ -109,43 +105,86 @@ partial class Desk {
   }
   void Arrange(){
    if(Links[6]==null)return;
-   int w=CardWidth,x=w+Gap+7;
-   Links[0].SetBounds(Px(x),Px(51),Px(w-14),Px(63));Links[1].SetBounds(Px(x),Px(123),Px(w-14),Px(38));
+   int w=CardWidth,left=LegendLeft(w);
+   for(int i=0;i<2;i++)Links[i].SetBounds(Px(w+Gap+left),Px(84-Trim/2+i*47),Px(Math.Max(1,w-left-8)),Px(40));
    int cell=(Dip(Width)-4*Gap-5)/5;
-   for(int i=2;i<7;i++)Links[i].SetBounds(Px((i-2)*(cell+Gap)),Px(182),Px(cell),Px(74));
+   for(int i=2;i<7;i++)Links[i].SetBounds(Px((i-2)*(cell+Gap)),Px(232-Trim),Px(cell),Px(74));
   }
   protected override void OnResize(EventArgs e){base.OnResize(e);Arrange();}
   public void RefreshLinks(bool allowed){
-   string[] values={Cards[1].Value,Cards[1].Note};
+   var devices=Cards[1];
    for(int i=0;i<Links.Length;i++){
-    var b=Links[i];b.Extra=i==0?Cards[1].Line:i==1?"":networkNames[i-2];
-    b.Text=i<2?values[i]:Counts[i-2];b.AccessibleName=(i==1?"":b.Extra+"   ")+b.Text;
+    var b=Links[i];b.Extra=i<2?devices.Labels[i]:networkNames[i-2];
+    b.Text=i<2?devices.Number(i):Counts[i-2];b.AccessibleName=b.Extra+"   "+b.Text;
     b.Enabled=allowed;b.Cursor=allowed?Cursors.Hand:Cursors.Default;
    }
   }
+  public static readonly Color PcColor=Color.FromArgb(109,89,205),DcColor=Color.FromArgb(31,194,211);
+  static readonly Color neutral=Color.FromArgb(224,229,240);
   public class Tile{
-   public string Title,Value,Line,Note,Icon;
-   public Color Color;
+   public string Title,Value,Caption,Note,Icon;
+   public string[] Labels;
+   public int[] Parts;
+   public Color First,Second;
+   public bool Missing;
+   public string Number(int index){return Missing?"—":Parts[index].ToString();}
   }
   public Tile[] Cards=new Tile[0];
   public string[] Counts;
-  public SummaryStrip(){Height=Px(270);Dock=DockStyle.Top;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;}
+  public SummaryStrip(){Height=Px(320);Dock=DockStyle.Top;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;}
+  static int LegendLeft(int w){return Math.Max(88,Math.Min(186,w-169));}
+  public static void Legend(Graphics g,Color dot,string label,string number,int x,int y,int width,bool arrow){
+   bool compact=width<202;
+   int right=x+width-(arrow?20:7),space=compact?14:18;
+   int digits=Math.Min(width/3,Math.Max(26,number.Length*(compact?8:10)+4));
+   Box(g,dot,x+1,y-5,10,10,5);
+   Txt(g,label,compact?mini:normal,ink,x+space,y-16,right-x-space-digits,32);
+   using(var face=UiFont("Segoe UI Semibold",compact?14:17))Txt(g,number,face,ink,right-digits,y-16,digits,32,true);
+   if(arrow)Txt(g,"\uE76C",smallIcon,lav,right,y-16,18,32,true);
+  }
+  void Ring(Graphics g,Tile t,int x,int w){
+   int space=LegendLeft(w),r=Math.Min(60-Trim/3,(space-24)*2/5),cx=x+space/2,cy=128-Trim/2;
+   int total=t.Parts.Sum(),used=0;
+   using(var pen=new Pen(neutral,Math.Max(8,r/4))){
+    if(total==0)g.DrawEllipse(pen,cx-r,cy-r,r*2,r*2);
+    for(int j=0;j<t.Parts.Length;j++){
+     int part=t.Parts[j];if(part==0)continue;
+     pen.Color=j==0?t.First:j==1?t.Second:neutral;
+     if(part==total){g.DrawEllipse(pen,cx-r,cy-r,r*2,r*2);break;}
+     float sweep=360f*part/total,gap=Math.Min(4,sweep*.22f);
+     g.DrawArc(pen,cx-r,cy-r,2*r,2*r,-90+360f*used/total+gap/2,sweep-gap);
+     used+=part;
+    }
+   }
+   bool small=r<48;
+   float size=small?18:t.Value.Length>5?23:28;
+   int room=r*2-Math.Max(8,r/4);
+   using(var face=UiFont("Segoe UI",size,FontStyle.Bold)){
+    int actual=Dip(TextRenderer.MeasureText(t.Value,face,Size.Empty,TextFormatFlags.NoPadding).Width);
+    if(actual>room)size=Math.Max(10,size*room/actual);
+   }
+   using(var face=UiFont("Segoe UI",size,FontStyle.Bold))
+    Txt(g,t.Value,face,ink,cx-r,cy-(small?17:28),r*2,34,true);
+   if(!small)Txt(g,t.Caption,mini,blue,cx-r+3,cy+6,r*2-6,21,true);
+  }
   protected override void OnPaint(PaintEventArgs e){
-   if(Dip(this.Width)<450)return;
-   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);
-   int gap=Gap;
-   int w=CardWidth;
+   if(Dip(Width)<660)return;
+   var g=Canvas(e.Graphics);int w=CardWidth;
+   using(var title=UiFont("Segoe UI Semibold",17))
    for(int i=0;i<Cards.Length;i++){
-    var t=Cards[i];int x=i*(w+gap);
-    Shadow(g,x,0,w,167,17);
-    Box(g,Color.White,x,0,w,167,17);
-    Box(g,t.Color,x+13,14,31,31,10);
-    Txt(g,t.Icon,smallIcon,Color.White,x+13,14,31,31,true);
-    Txt(g,t.Title,w<211?mini:strong,ink,x+51,12,w-56,35);
-    if(i!=1)Txt(g,t.Value,big,ink,x+14,53,w-25,36);
-    if(i!=1)Txt(g,t.Line,normal,ink,x+14,89,w-22,25);
-    Box(g,pale,x+14,119,w-28,1,0);
-    if(i!=1)Txt(g,t.Note,mini,blue,x+14,126,w-22,32);
+    var t=Cards[i];int x=i*(w+Gap),left=LegendLeft(w);
+    Shadow(g,x,0,w,215-Trim,18);Box(g,Color.White,x,0,w,215-Trim,18);
+    Box(g,Color.FromArgb(30,t.First),x+18,16,34,34,10);
+    Txt(g,t.Icon,symbol,t.First,x+18,16,34,34,true);
+    Txt(g,t.Title,title,ink,x+63,14,w-72,36);
+    Ring(g,t,x,w);
+    Box(g,pale,x+left,127-Trim/2,w-left-12,1,0);
+    if(i!=1)for(int j=0;j<2;j++)
+     Legend(g,j==0?t.First:t.Second,t.Labels[j],t.Number(j),x+left,104-Trim/2+47*j,w-left-8,false);
+    if(!String.IsNullOrEmpty(t.Note)){
+     bool compact=w<370||Trim>0||t.Note.Length>24;
+     Txt(g,t.Note,mini,blue,x+(compact?4:left),compact?183-Trim:167,w-(compact?8:left+6),26,compact);
+    }
    }
   }
  }
@@ -161,12 +200,20 @@ partial class Desk {
    }else dc++;
    counts[NetworkIndex(row[1])]++;
   }
-  string missing=active<0?"Выберите сервер":"Нет данных AD";
-  bool events=stops>0;
+  int pendingServers=tiles.Count-up-down;
+  int samples=stats==null?0:stats.Samples,ok=stats==null?0:stats.Online;
+  string note=samples==0?"Нет проверок":"Проверок за день: "+samples;
+  if(stops>0)note="Проверок: "+samples+"  ·  Завершали работу: "+stops;
   overview.Cards=new[]{
-   new SummaryStrip.Tile{Title="Серверы",Value=up+" из "+tiles.Count,Line="Доступны",Note=tiles.Count==0?"Нет серверов":up+down<tiles.Count?"Проверка…":"Недоступны   "+down,Icon="\uE968",Color=down>0?coral:blue},
-   new SummaryStrip.Tile{Title="Устройства AD",Value=catalogReady?pcs.ToString():"—",Line="Персональные ПК",Note=catalogReady?"Контроллеры   "+dc:missing,Icon="\uE7F4",Color=lav},
-   new SummaryStrip.Tile{Title="Сегодня",Value=events?stops.ToString():stats==null?"—":stats.Average,Line=events?"Завершали работу":"Средняя доступность",Note=events?"С учётом перезапусков":"За время наблюдения",Icon="\uE9D9",Color=events?coral:mint}
+   new SummaryStrip.Tile{Title="Серверы",Value=tiles.Count==0?"—":up+" из "+tiles.Count,Caption="доступны",
+    Icon="\uE968",First=Color.FromArgb(13,180,169),Second=coral,Parts=new[]{up,down,pendingServers},
+    Labels=new[]{"Доступны","Недоступны"},Note=tiles.Count==0?"Нет серверов":pendingServers>0?"Проверка: "+pendingServers:""},
+   new SummaryStrip.Tile{Title="Устройства AD",Value=catalogReady?(pcs+dc).ToString():"—",Caption="устройств",
+    Icon="\uE7F4",First=SummaryStrip.PcColor,Second=SummaryStrip.DcColor,Parts=new[]{pcs,dc},Missing=!catalogReady,
+    Labels=new[]{"Компьютеры","Контроллеры"},Note=catalogReady?"":active<0?"Выберите сервер":"Нет данных AD"},
+   new SummaryStrip.Tile{Title="Сегодня",Value=stats==null?"—":stats.Average,Caption="доступность",
+    Icon="\uE9D9",First=Color.FromArgb(61,184,116),Second=Color.FromArgb(224,229,240),Parts=new[]{ok,samples-ok},
+    Labels=new[]{"Успешно","Без связи"},Note=note}
   };
   overview.Counts=counts.Select(n=>catalogReady?n.ToString():"—").ToArray();
   overview.RefreshLinks(catalogReady&&homeTable!=null&&ShowTab(Grant.Home));
