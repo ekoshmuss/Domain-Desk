@@ -78,11 +78,16 @@ partial class Desk {
   if(!VerifyPackage(r,data,sig))throw new InvalidDataException("Подпись обновления недействительна. Установка отменена.");
   return data;
  }
- static readonly string installDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk");
+ static readonly string installDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"DomainDesk");
+ static readonly string updateDir=Path.Combine(folder,"Updates");
  static void ClearOldInstallers(){
+  ClearPackages(updateDir);
+  ClearPackages(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk"));
+ }
+ static void ClearPackages(string directory){
   try{
-   if(!Directory.Exists(installDir))return;
-   foreach(string file in Directory.GetFiles(installDir,"DomainDesk-update-*.exe")){
+   if(!Directory.Exists(directory))return;
+   foreach(string file in Directory.GetFiles(directory,"DomainDesk-update-*.exe")){
     Guid id;
     if(File.GetLastWriteTimeUtc(file)<DateTime.UtcNow.AddMinutes(-5)&&Guid.TryParseExact(Path.GetFileNameWithoutExtension(file).Substring("DomainDesk-update-".Length),"N",out id))
      try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
@@ -91,7 +96,8 @@ partial class Desk {
  }
  static void BeginUpgrade(Release r,byte[] bytes){
   if(r.Number<=new Version(BuildInfo.Version))throw new InvalidDataException("Устаревший выпуск.");
-  string file=Path.Combine(installDir,"DomainDesk-update-"+Guid.NewGuid().ToString("N")+".exe");
+  Directory.CreateDirectory(updateDir);
+  string file=Path.Combine(updateDir,"DomainDesk-update-"+Guid.NewGuid().ToString("N")+".exe");
   using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
    output.Write(bytes,0,bytes.Length);output.Flush(true);
   }
@@ -101,7 +107,7 @@ partial class Desk {
    if(new Version(FileVersionInfo.GetVersionInfo(file).FileVersion).ToString(3)!=r.Number.ToString())
     throw new InvalidDataException("Версия установщика не совпадает с выпуском.");
    using(var self=Process.GetCurrentProcess())
-   using(var setup=Process.Start(new ProcessStartInfo(file,"--update "+self.Id){UseShellExecute=false,WorkingDirectory=installDir})){
+   using(var setup=Process.Start(new ProcessStartInfo(file,"--update "+self.Id){UseShellExecute=false,WorkingDirectory=updateDir})){
     if(setup==null)throw new IOException("Не удалось запустить обновление.");
    }
   }
@@ -116,7 +122,7 @@ partial class Desk {
    card.Controls.Add(new Label{Left=22+i*234,Top=32,Width=170,Height=34,Font=big,Text=i==0?BuildInfo.Version:version,ForeColor=i==0?ink:Color.Teal});
   }
   card.Controls.Add(new Label{Text="\uE72A",Font=symbol,AutoSize=true,Left=203,Top=25,ForeColor=lav});
-  f.Caption("После обновления приложение перезапустится автоматически.",25,196,439,42,mini,ink);
+  f.Caption("Подтвердите запрос администратора Windows. После установки DomainDesk запустится снова.",25,196,439,42,mini,ink);
   var ok=Btn("Обновить",176,delegate{f.DialogResult=DialogResult.OK;});
   ok.BackColor=aqua;f.Actions(ok);f.Finish();return f;
  }

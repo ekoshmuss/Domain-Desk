@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 partial class Setup {
  const string releaseYear="2026";
- static string desktopLink=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"DomainDesk.lnk");
+ static string desktopLink=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory),"DomainDesk.lnk");
  static void Shortcut(string path,bool create){
   if(!create&&!File.Exists(path))return;
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -21,22 +21,42 @@ partial class Setup {
   sc.TargetPath=exe;sc.WorkingDirectory=home;sc.Description="DomainDesk";sc.IconLocation=exe+",0";sc.Save();
  }
  static void RemoveShortcut(string path){Shortcut(path,false);}
- static void Install(bool start,bool desktop){
+ static void Install(bool start,bool desktop,bool update){
   Directory.CreateDirectory(home);
-  string temp=Path.Combine(home,Guid.NewGuid().ToString("N"));
+  string prefix=Path.Combine(home,Guid.NewGuid().ToString("N"));
+  string app=prefix+".app",setup=prefix+".setup",old=prefix+".old",prior=prefix+".prior";
+  bool hadApp=File.Exists(exe),hadSetup=File.Exists(remove),swapped=false,changed=false,finished=false;
+  bool hadLink=File.Exists(link),hadDesktop=File.Exists(desktopLink);
   try{
-   Extract(temp);
-   if(File.Exists(exe)){
-    if(AssemblyName.GetAssemblyName(exe).Version>Assembly.GetExecutingAssembly().GetName().Version)
-     throw new IOException("Уже установлена более новая версия DomainDesk.");
-    File.Replace(temp,exe,null);
-   }else File.Move(temp,exe);
-   File.Copy(Application.ExecutablePath,remove,true);
-  }finally{Cleanup(temp);}
-  Shortcut(link,start);Shortcut(desktopLink,desktop);
-  using(var reg=Registry.CurrentUser.CreateSubKey(key)){
-   reg.SetValue("DisplayName","DomainDesk");reg.SetValue("DisplayVersion",BuildInfo.Version);reg.SetValue("DisplayIcon",exe);
-   reg.SetValue("UninstallString","\""+remove+"\" /remove");
+   var version=Assembly.GetExecutingAssembly().GetName().Version;
+   if(hadApp){
+    var previous=AssemblyName.GetAssemblyName(exe).Version;
+    if(previous>version||update&&previous==version)throw new IOException("Эта или более новая версия уже установлена.");
+   }
+   Extract(app);
+   if(AssemblyName.GetAssemblyName(app).Version!=version)throw new InvalidDataException("Версия приложения не совпадает с выпуском.");
+   File.Copy(Assembly.GetExecutingAssembly().Location,setup);
+   if(hadApp)File.Replace(app,exe,old);else File.Move(app,exe);
+   swapped=true;
+   if(hadSetup)File.Replace(setup,remove,prior);else File.Move(setup,remove);
+   changed=true;
+   if(!update){Shortcut(link,start);Shortcut(desktopLink,desktop);}
+   using(var reg=machine.CreateSubKey(key)){
+    reg.SetValue("DisplayName","DomainDesk");reg.SetValue("DisplayVersion",BuildInfo.Version);reg.SetValue("DisplayIcon",exe);
+    reg.SetValue("InstallLocation",home);
+    reg.SetValue("UninstallString","\""+remove+"\" /remove");
+   }
+   finished=true;
+  }catch{
+   if(!update&&changed){
+    try{Shortcut(link,hadLink);Shortcut(desktopLink,hadDesktop);}catch{}
+   }
+   try{if(changed){if(hadSetup)File.Replace(prior,remove,null);else Cleanup(remove);}}
+   finally{if(swapped){if(hadApp)File.Replace(old,exe,null);else Cleanup(exe);}}
+   throw;
+  }finally{
+   Cleanup(app);Cleanup(setup);
+   if(finished){Cleanup(old);Cleanup(prior);}
   }
  }
  class Wizard:Form {
@@ -94,7 +114,7 @@ partial class Setup {
    navigation.SetBounds(238,378,492,80);Controls.Add(navigation);
    agree.Text="Я принимаю условия пользовательского соглашения";
    start.Text="В меню «Пуск»";desktop.Text="На рабочем столе";launch.Text="Запустить DomainDesk";
-   start.Checked=!File.Exists(exe)||File.Exists(link);desktop.Checked=File.Exists(desktopLink);launch.Checked=true;
+   start.Checked=File.Exists(exe)?File.Exists(link):!LegacyInstalled||LegacyShortcut(legacyLink);desktop.Checked=File.Exists(exe)?File.Exists(desktopLink):LegacyShortcut(legacyDesktop);launch.Checked=true;
    foreach(var item in new[]{agree,start,desktop,launch}){
     item.SetBounds(250,item==agree?296:item==desktop?219:171,466,38);item.Font=bold;Controls.Add(item);
    }
@@ -108,7 +128,7 @@ partial class Setup {
     if(step==2){
      if(!agree.Checked){ShowStep(1);return;}
      Enabled=false;UseWaitCursor=true;
-     try{Install(start.Checked,desktop.Checked);}
+     try{InstallForComputer(start.Checked,desktop.Checked);}
      catch(Exception e){hint.ForeColor=Color.Firebrick;hint.Text="Закройте DomainDesk и повторите установку. "+e.Message;return;}
      finally{Enabled=true;UseWaitCursor=false;}
     }
@@ -130,13 +150,13 @@ partial class Setup {
    body.Height=step==0?165:65;
    hint.Top=step==1?342:step==0?278:step==3?242:280;hint.Height=373-hint.Top;hint.ForeColor=purple;
    if(step==0){
-    body.Text="Версия "+BuildInfo.Version+"    •    Год выпуска "+releaseYear+"\r\n\r\nМастер установит DomainDesk для текущего пользователя Windows. Вы сможете управлять компьютерами домена, проверять их состояние и подключаться по RDP.";
+    body.Text="Версия "+BuildInfo.Version+"    •    Год выпуска "+releaseYear+"\r\n\r\nМастер установит DomainDesk для всех пользователей компьютера. Windows запросит права администратора. Настройки каждого пользователя хранятся отдельно.";
     hint.Text="Перед установкой закройте DomainDesk. Существующие настройки и учётные записи сохранятся.";
    }else if(step==1){
     terms.Select(0,0);terms.ScrollToCaret();
     agreement.AutoScrollPosition=Point.Empty;UpdateAgreement();
    }else if(step==2){
-    body.Text="Выберите, откуда будет удобно запускать DomainDesk. Можно отметить оба варианта.";
+    body.Text="Ярлыки будут доступны всем пользователям компьютера. Можно выбрать оба варианта.";
     hint.Text="Папка установки\r\n"+home;
    }else{
     body.Text="DomainDesk "+BuildInfo.Version+" установлен. "+(start.Checked&&desktop.Checked?"Ярлыки созданы в меню «Пуск» и на рабочем столе.":start.Checked?"Ярлык создан в меню «Пуск».":desktop.Checked?"Ярлык создан на рабочем столе.":"Файлы находятся в папке установки.");

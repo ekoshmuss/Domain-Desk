@@ -2,8 +2,10 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $test=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("DomainDeskTest-"+[guid]::NewGuid().ToString('N')))
-Copy-Item Upgrade.cs,Wizard.cs,Agreement.cs,DomainDesk.exe -Destination $test
-(Get-Content Setup.cs -Raw).Replace('@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DomainDesk"','@"Software\DomainDeskTestNeverCreated"').Replace('Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk")','AppDomain.CurrentDomain.BaseDirectory').Replace('Wizard.Prompt(false,e.Message);','File.WriteAllText(Path.Combine(home,"error.txt"),e.ToString());')|Set-Content "$test\Setup.cs"
+Copy-Item Upgrade.cs,Agreement.cs,DomainDesk.exe -Destination $test
+. .\SetupFixture.ps1
+$key="Software\$($test.Name)"
+New-SetupFixture $test.FullName $key
 Push-Location $test
 try{
 @"
@@ -26,7 +28,7 @@ class OldClient{
   if(args.Length==0){File.WriteAllText("result","old");return;}
   var t=Assembly.LoadFile(Path.GetFullPath("Client.dll")).GetType("Desk");
   var flags=BindingFlags.NonPublic|BindingFlags.Static;
-  t.GetField("installDir",flags).SetValue(null,Environment.CurrentDirectory);
+  t.GetField("updateDir",flags).SetValue(null,Environment.CurrentDirectory);
   var data=System.Text.Encoding.UTF8.GetBytes("{\"tag_name\":\"v99.0.0\"}");
   var r=t.GetMethod("ParseRelease",flags).Invoke(null,new object[]{data});
   t.GetMethod("BeginUpgrade",flags).Invoke(null,new object[]{r,File.ReadAllBytes("FixtureSetup.exe")});
@@ -41,25 +43,32 @@ if($LASTEXITCODE){throw 'new fixture'}
 if($LASTEXITCODE){throw 'old fixture'}
 & $csc /nologo /target:winexe /main:Setup /out:FixtureSetup.exe /resource:New.exe,DomainDesk.exe /r:Microsoft.CSharp.dll Setup.cs Wizard.cs Upgrade.cs Agreement.cs Fixture.cs
 if($LASTEXITCODE){throw 'fixture setup'}
-foreach($expected in 'old','new'){
+foreach($mode in 'old','new','migration'){
+ $expected=if($mode -eq 'old'){'old'}else{'new'}
  Copy-Item Old.exe DomainDesk.exe -Force
  Copy-Item Old.exe Uninstall.exe -Force
  Set-Content result 'waiting'
  Set-Content account.bin 'synthetic profile'
  $hash=(Get-FileHash account.bin).Hash
  $lock=$null
+ if($mode -eq 'migration'){
+  $legacy=New-Item -ItemType Directory -Path "$test\legacy"
+  Move-Item -LiteralPath "$test\DomainDesk.exe","$test\Uninstall.exe" -Destination $legacy
+  $runner="$legacy\DomainDesk.exe"
+ }else{$runner="$test\DomainDesk.exe"}
  if($expected -eq 'old'){$lock=[IO.File]::OpenRead("$test\Uninstall.exe")}
  try{
-  $p=Start-Process -FilePath "$test\DomainDesk.exe" -WorkingDirectory $test.FullName -ArgumentList 'update' -WindowStyle Hidden -Wait -PassThru
+  $p=Start-Process -FilePath $runner -WorkingDirectory $test.FullName -ArgumentList 'update' -WindowStyle Hidden -Wait -PassThru
   if($p.ExitCode){throw "Client exit $($p.ExitCode)"}
   if((Get-Content result) -ne $expected){if(Test-Path error.txt){Get-Content error.txt};throw "Restart failed $expected"}
   if($expected -eq 'old' -and !(Test-Path error.txt)){throw 'Expected failure'}
   if($expected -eq 'new' -and (Get-FileHash Uninstall.exe).Hash -ne (Get-FileHash FixtureSetup.exe).Hash){throw 'Uninstaller mismatch'}
   if((Get-FileHash account.bin).Hash -ne $hash){throw 'Profile changed'}
-  "Restart $expected and profile preservation OK"
+  "Restart $mode and profile preservation OK"
  }finally{if($lock){$lock.Dispose()}}
 }
 }finally{
  Pop-Location
+ [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey($key,$false)
  if($test.Parent.FullName -eq [IO.Path]::GetTempPath().TrimEnd('\') -and $test.Name -match '^DomainDeskTest-[a-f0-9]{32}$'){Remove-Item -LiteralPath $test.FullName -Recurse -Force}
 }
