@@ -113,6 +113,12 @@ partial class Desk {
   if(empty!=null)empty.Visible=count==0;
   cardStack.ResumeLayout();
  }
+ class DashboardBody:Panel{
+  protected override System.Drawing.Point ScrollToControl(Control activeControl){
+   if(activeControl is MetricButton)return base.ScrollToControl(activeControl);
+   return DisplayRectangle.Location;
+  }
+ }
  void OpenDashboard(bool demo){
   demoMonitor=demo;
   monitoring=new Sheet("Дашборд"){Tag=6,BackColor=paper};
@@ -133,18 +139,37 @@ partial class Desk {
   dashboardFind.SizeChanged+=position;bar.SizeChanged+=position;position(null,EventArgs.Empty);
   dashboardFind.Input.TextChanged+=delegate{FilterTiles();};
   overview=new SummaryStrip();overview.Attach(OpenMetric);
+  if(ShowTab(Grant.DirectoryTab))overview.AttachUsers(OpenUserMetric);
   var subtitle=new Label{Text="СОСТОЯНИЕ СЕРВЕРОВ",Dock=DockStyle.Top,Height=Px(35),Font=strong,ForeColor=blue};
   cardStack=new FlowLayoutPanel{BackColor=paper,Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};
   cardStack.ClientSizeChanged+=delegate{ResizeTiles();};
 
-  monitoring.Controls.Add(cardStack);monitoring.Controls.Add(subtitle);monitoring.Controls.Add(overview);monitoring.Controls.Add(bar);tabs.Add(monitoring);
-  monitoring.ClientSizeChanged+=delegate{overview.FitHeight();};overview.FitHeight();
+  var body=new DashboardBody{Dock=DockStyle.Fill,BackColor=paper};
+  body.Controls.Add(cardStack);body.Controls.Add(subtitle);body.Controls.Add(overview);
+  monitoring.Controls.Add(body);monitoring.Controls.Add(bar);tabs.Add(monitoring);
+  Action fit=delegate{
+   overview.FitHeight();
+   bool scrollAll=body.Height<overview.Height+subtitle.Height+Px(145);
+   if(scrollAll==body.AutoScroll)return;
+   body.SuspendLayout();
+   body.AutoScrollPosition=System.Drawing.Point.Empty;
+   cardStack.AutoScrollPosition=System.Drawing.Point.Empty;
+   cardStack.AutoScroll=!scrollAll;
+   cardStack.Dock=scrollAll?DockStyle.Top:DockStyle.Fill;
+   cardStack.AutoSizeMode=AutoSizeMode.GrowAndShrink;
+   cardStack.AutoSize=scrollAll;
+   body.AutoScroll=scrollAll;
+   body.ResumeLayout(true);
+   body.AutoScrollPosition=System.Drawing.Point.Empty;
+  };
+  body.SizeChanged+=delegate{fit();};fit();
   monitorClock=new Timer{Interval=30000};
   monitorClock.Tick+=delegate{RefreshDashboard(false);};
   Disposed+=delegate{monitorClock.Dispose();};
   tabs.SelectedIndexChanged+=delegate{if(tabs.SelectedTab!=monitoring)monitorClock.Stop();};
   renders[6]=delegate{
    if(tabs.SelectedTab!=monitoring)return;
+   RefreshUserMetrics();
    if(!tiles.Keys.SequenceEqual(servers)){
     foreach(var tile in tiles.Values)tile.Dispose();
     tiles.Clear();cardStack.Controls.Clear();
@@ -157,6 +182,7 @@ partial class Desk {
    if(servers.Count>0&&cardStack.Controls["NoServersFound"]==null)
     cardStack.Controls.Add(new Label{Name="NoServersFound",Text="Серверы не найдены",Font=normal,AutoSize=true,ForeColor=blue});
    FilterTiles();ResizeTiles();Summary();
+   body.AutoScrollPosition=System.Drawing.Point.Empty;
    if(!demo&&Visible&&tabs.Enabled){
     monitorClock.Start();RefreshDashboard(false);
    }

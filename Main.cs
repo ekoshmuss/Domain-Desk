@@ -36,7 +36,7 @@ partial class Desk {
   UpdateHeader();Health(null);
   if(previous!=null){
    foreach(var pair in previous.daily)daily[pair.Key]=pair.Value;
-   machines=previous.machines;people=previous.people;catalogReady=previous.catalogReady;
+   machines=previous.machines;people=previous.people;catalogReady=previous.catalogReady;peopleReady=previous.peopleReady;
    stateCache=previous.stateCache;sleepEvents=previous.sleepEvents;
    status.Set(previous.status.Text,previous.status.Error);Health(previous.online);
    compact=previous.compact;expanded=previous.expanded;
@@ -66,6 +66,7 @@ partial class Desk {
   if(!preview)Shown+=async delegate{poll.Start();if(!catalogReady)await RefreshAD();};
  }
  async Task RefreshAD(){
+  peopleReady=false;RefreshUserMetrics();
   if(String.IsNullOrEmpty(domain)){status.Text=EditSettings?"Домен не настроен. Откройте «Настройки».":"Домен не настроен. Обратитесь к администратору.";if(EditSettings)tabs.SelectedTab=tabs.TabPages.Find(t=>(int)t.Tag==5);return;}
   generation++;catalogReady=false;stateCache.Clear();sleepEvents.Clear();Health(null);tabs.Enabled=false;status.Text="Чтение Active Directory…";endpoint=null;
   try{
@@ -74,7 +75,7 @@ partial class Desk {
    if(!ShowTab(Grant.Monitor)&&!ShowTab(Grant.Home)&&!ShowTab(Grant.Commands))m=m.Where(row=>fav.Contains(row[1])).ToList();
    Health(true);machines=m;catalogReady=true;people.Clear();renders[0]();
    if(computers)sleepEvents=await Task.Run(()=>ReadPowerEvents());
-   if(ShowTab(Grant.DirectoryTab))people=await Task.Run(()=>DirectoryRows(true));
+   if(ShowTab(Grant.DirectoryTab)){people=await Task.Run(()=>DirectoryRows(true));peopleReady=true;}
    status.Text="Компьютеров    "+machines.Count+"      Пользователей    "+people.Count+"      •      "+(!ViewAvailable?"Просмотр недоступен":WithoutConsent?(WithConsent?"Два режима просмотра":"Просмотр без запроса"):"Просмотр с согласием");
   }catch(Exception e){Health(endpoint!=null);Failure("Ошибка Active Directory",servers[active].Label+" • "+e.Message);}
   finally{tabs.Enabled=true;RenderCurrent();}
@@ -82,11 +83,12 @@ partial class Desk {
  void Page(string title,int index){
   bool devices=index==0||index==3||index==7;
   var page=new Sheet(title){BackColor=paper,Tag=index};
-  var bar=new FilterBar(title,devices?new[]{"Все","ПК","Контроллеры"}:index==2?new[]{"Все","Входы","Ошибки"}:new[]{"Все","Активные","Отключённые","Заблокированные"});
+  var bar=new FilterBar(title,devices?new[]{"Все","ПК","Контроллеры"}:index==2?new[]{"Все","Входы","Ошибки"}:userFilters);
   var find=bar.Search;
   var columns=index==1?new[]{"Имя","Логин","Отдел","Почта"}:index==2?new[]{"Дата и время","Windows / логин","Событие","Подробности"}:new[]{"Имя","DNS-имя","IP-адрес","Сеть","Сеанс","Тип"};
   var list=new Table(columns,devices?new[]{16,22,14,12,20,16}:index==2?new[]{20,20,23,37}:new[]{29,21,21,29}){Devices=devices,DirectoryUsers=index==1};
   if(index==0){homeTable=list;managementPage=page;managementFilters=bar;}
+  if(index==1){directoryTable=list;directoryPage=page;directoryFilters=bar;}
   Action render=delegate{
    IEnumerable<string[]> rows=machines;
    if(index==1)rows=people.Where(r=>MatchesUser(r,bar.Mode));

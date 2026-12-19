@@ -236,6 +236,27 @@ partial class Desk {
     if(f.homeTable.Items.Count!=f.machines.Count||searchBox.Input.Visible)throw new Exception("Clear search");
     if(!ServerMatches(servers[0],"основной")||ServerMatches(servers[1],"основной"))throw new Exception("Server search");
     Console.WriteLine("Section search, server matching, reset and picker spacing OK");
+    f.tabs.SelectedTab=f.monitoring;
+    if(f.overview.UserLinks[0].Enabled||f.overview.UserLinks[0].Text!="—")throw new Exception("Missing directory");
+    foreach(string bits in new[]{"0","0","16","16",""}){
+     var record=(string[])adRow.Clone();record[9]=bits;
+     if(f.people.Count==2)record[5]="514";
+     f.people.Add(record);
+    }
+    f.peopleReady=true;
+    for(int mode=0;mode<4;mode++){
+     f.tabs.SelectedTab=f.monitoring;f.RefreshUserMetrics();
+     f.directoryFilters.Search.Text="stale";f.directoryTable.Start=200;
+     int expected=new[]{5,2,1,1}[mode];
+     var button=f.overview.UserLinks[mode];
+     if(!button.Enabled||button.Text!=expected.ToString())throw new Exception("User count "+mode);
+     button.PerformClick();
+     if(f.tabs.SelectedTab!=f.directoryPage||f.directoryTable.Start!=0||f.directoryFilters.Mode!=mode||
+      f.directoryFilters.Search.Text!=""||f.directoryTable.Items.Count!=expected)throw new Exception("AD navigation "+mode);
+    }
+    f.people.Clear();f.tabs.SelectedTab=f.monitoring;
+    if(f.overview.UserLinks[0].Text!="0")throw new Exception("Empty directory");
+    Console.WriteLine("All four AD dashboard counters, navigation, empty and unknown states OK");
     foreach(Metric metric in Enum.GetValues(typeof(Metric))){
      f.tabs.SelectedTab=f.monitoring;f.UpdateSummary();
      f.managementFilters.Search.Text="stale";f.homeTable.Start=100;f.homeTable.IpOrder=-1;
@@ -330,6 +351,7 @@ partial class Desk {
       window.tabs.SelectedIndex=i++;window.RenderCurrent();
      }
      if(mask==64){
+      if(window.overview.UserLinks!=null)throw new Exception("Hidden directory counters");
       window.catalogReady=true;window.UpdateSummary();window.OpenMetric(Metric.PC);
       if(window.overview.Links[0].Enabled||window.tabs.SelectedTab!=window.monitoring)throw new Exception("Dashboard permissions");
      }

@@ -54,6 +54,29 @@ partial class Desk {
  static readonly string[] networkNames={"В сети","Нет ответа","Не в сети","Нет DNS","Неизвестно"};
  FilterBar managementFilters;
  Sheet managementPage;
+ static readonly string[] userFilters={"Все","Активные","Отключённые","Заблокированные"};
+ Sheet directoryPage;
+ FilterBar directoryFilters;
+ Table directoryTable;
+ bool peopleReady;
+ void RefreshUserMetrics(){
+  if(overview==null||overview.IsDisposed||overview.UserLinks==null)return;
+  int[] counts=null;
+  if(peopleReady&&ShowTab(Grant.DirectoryTab)){
+   counts=new int[]{people.Count,0,0,0};
+   foreach(var row in people){
+    var state=UserState(row);
+    if(state!=DirectoryState.Unknown)counts[(int)state]++;
+   }
+  }
+  overview.SetUsers(counts);
+ }
+ void OpenUserMetric(int mode){
+  if(!tabs.Enabled||!peopleReady||directoryPage==null||!ShowTab(Grant.DirectoryTab))return;
+  directoryFilters.Mode=mode;directoryTable.Start=0;
+  directoryFilters.Find.ShowInput(false);directoryFilters.Invalidate();
+  tabs.SelectedTab=directoryPage;directoryTable.Focus();
+ }
  void OpenMetric(Metric metric){
   if(!tabs.Enabled||!catalogReady||homeTable==null||!ShowTab(Grant.Home))return;
   managementFilters.Mode=metric==Metric.PC?1:metric==Metric.Controller?2:0;
@@ -63,7 +86,7 @@ partial class Desk {
   tabs.SelectedTab=managementPage;homeTable.Focus();
  }
  class MetricButton:Button{
-  public bool Primary,Hot;
+  public bool Primary,Hot,UserMetric;
   public Color Accent;
   public string Extra="";
   public MetricButton(){
@@ -75,6 +98,14 @@ partial class Desk {
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(Color.White);
    bool highlight=Enabled&&(Hot||Focused);
+   if(UserMetric){
+    if(highlight)Box(g,paper,0,0,Width,Height,10);
+    Box(g,Accent,6,10,8,8,4);
+    Txt(g,Extra,mini,ink,19,0,Width-20,27);
+    Txt(g,Text,big,ink,18,23,Width-42,Height-23);
+    if(Enabled)Txt(g,"\uE76C",smallIcon,blue,Width-23,23,19,Height-23,true);
+    return;
+   }
    if(!Accent.IsEmpty){
     g.Clear(paper);
     Box(g,highlight?pale:Color.White,0,0,Width,Height,14);
@@ -90,8 +121,31 @@ partial class Desk {
  }
  class SummaryStrip:Control{
   public readonly MetricButton[] Links=new MetricButton[7];
-  int Trim{get{return Parent!=null&&Dip(Parent.ClientSize.Height)<660?48:0;}}
-  public void FitHeight(){Height=Px(320-Trim);Arrange();Invalidate();}
+  public MetricButton[] UserLinks;
+  int[] userCounts;
+  int UserTop{get{return 320-Trim;}}
+  int UserHeading{get{return Math.Min(255,Math.Max(186,Dip(Width)/5));}}
+  public void AttachUsers(Action<int> open){
+   UserLinks=new MetricButton[4];
+   Color[] colors={blue,Color.FromArgb(36,169,112),coral,Color.FromArgb(230,144,25)};
+   for(int i=0;i<4;i++){
+    int mode=i;
+    var b=UserLinks[i]=new MetricButton{UserMetric=true,TabIndex=7+i,Accent=colors[i],Extra=i==0?"Всего":userFilters[i]};
+    b.Click+=delegate{open(mode);};Controls.Add(b);
+   }
+   SetUsers(null);FitHeight();
+  }
+  public void SetUsers(int[] counts){
+   userCounts=counts;
+   for(int i=0;i<UserLinks.Length;i++){
+    var b=UserLinks[i];b.Text=counts==null?"—":counts[i].ToString();
+    b.AccessibleName="Пользователи AD · "+b.Extra+"   "+b.Text;
+    b.Enabled=counts!=null;b.Cursor=b.Enabled?Cursors.Hand:Cursors.Default;
+   }
+   Invalidate();
+  }
+  int Trim{get{return Parent!=null&&Dip(Parent.ClientSize.Height)<572?48:0;}}
+  public void FitHeight(){Height=Px(UserTop+(UserLinks==null?0:88));Arrange();Invalidate();}
   int Gap{get{return Dip(Width)<900?8:14;}}
   int CardWidth{get{return (Dip(Width)-2*Gap-5)/3;}}
   public void Attach(Action<Metric> open){
@@ -109,6 +163,14 @@ partial class Desk {
    for(int i=0;i<2;i++)Links[i].SetBounds(Px(w+Gap+left),Px(84-Trim/2+i*47),Px(Math.Max(1,w-left-8)),Px(40));
    int cell=(Dip(Width)-4*Gap-5)/5;
    for(int i=2;i<7;i++)Links[i].SetBounds(Px((i-2)*(cell+Gap)),Px(232-Trim),Px(cell),Px(74));
+   if(UserLinks!=null){
+    int available=Math.Max(1,Dip(Width)-UserHeading-13);
+    int[] edges={0,19,42,68,100};
+    for(int i=0;i<4;i++){
+     int x=UserHeading+available*edges[i]/100;
+     UserLinks[i].SetBounds(Px(x+4),Px(UserTop+7),Px(Math.Max(1,UserHeading+available*edges[i+1]/100-x-7)),Px(60));
+    }
+   }
   }
   protected override void OnResize(EventArgs e){base.OnResize(e);Arrange();}
   public void RefreshLinks(bool allowed){
@@ -170,6 +232,28 @@ partial class Desk {
   protected override void OnPaint(PaintEventArgs e){
    if(Dip(Width)<660)return;
    var g=Canvas(e.Graphics);int w=CardWidth;
+   if(UserLinks!=null){
+    int y=UserTop,width=Dip(Width)-5;
+    Shadow(g,0,y,width,74,16);Box(g,Color.White,0,y,width,74,16);
+    int total=userCounts==null?0:userCounts[0],unknown=total;
+    using(var pen=new Pen(neutral,6)){
+     g.DrawEllipse(pen,17,y+17,40,40);
+     float angle=-90;
+     for(int i=1;i<4&&total>0;i++){
+      unknown-=userCounts[i];
+      float sweep=360f*userCounts[i]/total;
+      if(sweep<=0)continue;
+      pen.Color=UserLinks[i].Accent;
+      g.DrawArc(pen,17,y+17,40,40,angle,sweep);
+      angle+=sweep;
+     }
+    }
+    Txt(g,"\uE716",symbol,blue,20,y+20,34,34,true);
+    string note=userCounts==null?"Нет данных":unknown>0?"Нет данных: "+unknown:"";
+    Txt(g,"Пользователи AD",UserHeading<200?mini:strong,ink,65,y+(note!=""?11:22),UserHeading-66,30);
+    if(note!="")Txt(g,note,mini,blue,65,y+37,UserHeading-66,24);
+    foreach(var b in UserLinks)Box(g,pale,Dip(b.Left)-4,y+14,1,46,0);
+   }
    using(var title=UiFont("Segoe UI Semibold",17))
    for(int i=0;i<Cards.Length;i++){
     var t=Cards[i];int x=i*(w+Gap),left=LegendLeft(w);
