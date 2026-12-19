@@ -35,12 +35,6 @@ partial class Desk {
    add.Enabled=servers.Count<Limit;add.BackColor=mint;serverList.Controls.Add(add);
   }
   AddZoomCard();
-#if !CLIENT
-  if(Can(Grant.Admin)){
-   var issue=Btn("Ключи Client",156,delegate{ManageAccess();});
-   issue.SetBounds(343,24,156,38);issue.BackColor=blue;serverList.Controls.Add(issue);
-  }
-#endif
   if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=207,Font=normal});
   for(int i=0;i<servers.Count;i++){
    int index=i;

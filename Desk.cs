@@ -12,8 +12,8 @@ using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 
 partial class Desk : Form {
- static readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),BuildInfo.DirectoryName);
- static string log=Path.Combine(folder,"events.tsv"), stars=Path.Combine(folder,"favorites.txt");
+ static readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DomainDesk");
+ static readonly string log=Path.Combine(folder,"events.tsv"), stars=Path.Combine(folder,"favorites.txt");
  static readonly string account=WindowsIdentity.GetCurrent().Name;
  static readonly Color blue=Color.FromArgb(111,96,184);
  static void Record(string action,string target=""){
@@ -33,7 +33,7 @@ partial class Desk : Form {
  [DllImport("user32.dll")]static extern bool ShowWindowAsync(IntPtr window,int command);
  [DllImport("user32.dll")]static extern IntPtr GetLastActivePopup(IntPtr owner);
  static string InstanceName(){
-  using(var identity=WindowsIdentity.GetCurrent())return (BuildInfo.Client?@"Local\DomainDeskClient.":@"Local\DomainDesk.")+identity.User.Value;
+  using(var identity=WindowsIdentity.GetCurrent())return @"Local\DomainDesk."+identity.User.Value;
  }
  static void RestoreExisting(){
   using(var self=Process.GetCurrentProcess()){
@@ -88,7 +88,7 @@ partial class Desk : Form {
      previous=window;
     }
    }
-   linked=null;Array.Clear(sessionKey,0,sessionKey.Length);current=null;accounts.Clear();servers.Clear();active=-1;
+   Array.Clear(sessionKey,0,sessionKey.Length);current=null;accounts.Clear();servers.Clear();active=-1;
    domain=user=secret=localName=endpoint=controller=workstationDns="";silent=false;savedImage=null;
   }
  }

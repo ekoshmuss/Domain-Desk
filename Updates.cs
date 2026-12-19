@@ -23,14 +23,14 @@ partial class Desk {
   [DataMember(Name="browser_download_url")] public string Url {get;set;}
   [DataMember(Name="size")] public long Size {get;set;}
  }
- const string Installer=BuildInfo.Installer;
- static byte[] ReadGithub(string url,int limit,string accept=null){
+ const string Installer="DomainDesk-Setup.exe";
+ static byte[] ReadGithub(string url,int limit){
   // Older .NET Framework hosts may default to SSL 3.0 and TLS 1.0.
   if(ServicePointManager.SecurityProtocol!=SecurityProtocolType.SystemDefault)
    ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
   var req=(HttpWebRequest)WebRequest.Create(url);
   req.UserAgent="DomainDesk/"+BuildInfo.Version;
-  if(accept!=null)req.Accept=accept;req.Timeout=30000;req.ReadWriteTimeout=30000;
+  req.Timeout=30000;req.ReadWriteTimeout=30000;
   req.Headers[HttpRequestHeader.CacheControl]="no-cache";
   using(var res=(HttpWebResponse)req.GetResponse()){
    var uri=res.ResponseUri;
@@ -68,7 +68,7 @@ partial class Desk {
  static bool VerifyPackage(Release r,byte[] data,byte[] sig){
   using(var rsa=new RSACryptoServiceProvider(new CspParameters(24){Flags=CspProviderFlags.CreateEphemeralKey})){
    rsa.FromXmlString(BuildInfo.PublicKey);
-   var payload=Encoding.ASCII.GetBytes(BuildInfo.SignPrefix+r.Tag+"\n").Concat(data).ToArray();
+   var payload=Encoding.ASCII.GetBytes(r.Tag+"\n").Concat(data).ToArray();
    return rsa.VerifyData(payload,CryptoConfig.MapNameToOID("SHA256"),sig);
   }
  }
@@ -78,7 +78,7 @@ partial class Desk {
   if(!VerifyPackage(r,data,sig))throw new InvalidDataException("Подпись обновления недействительна. Установка отменена.");
   return data;
  }
- static readonly string installDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs",BuildInfo.DirectoryName);
+ static readonly string installDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk");
  static void ClearOldInstallers(){
   try{
    if(!Directory.Exists(installDir))return;
@@ -126,7 +126,7 @@ partial class Desk {
   page.Controls.Add(new Label{Text="О ПРИЛОЖЕНИИ",Font=big,AutoSize=true,Left=0,Top=26,ForeColor=blue});
   var card=new Panel{BackColor=Color.White,Left=4,Top=92,Width=680,Height=286};
   page.Controls.Add(card);
-  card.Controls.Add(new Label{Text=BuildInfo.Title+"   "+BuildInfo.Version,Font=big,Left=26,Top=22,ForeColor=blue,AutoSize=true});
+  card.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version,Font=big,Left=26,Top=22,ForeColor=blue,AutoSize=true});
   card.Controls.Add(new Label{Text="Управление компьютерами Active Directory, подключение по RDP,\nмониторинг контроллеров домена и журнал действий.",Font=normal,Left=30,Top=80,ForeColor=ink,AutoSize=true});
   var msg=new Label{Text="",Font=normal,Left=30,Top=210,ForeColor=ink,Width=626,Height=70};
   var check=Btn("Проверить обновление",240,delegate{});
@@ -142,7 +142,7 @@ partial class Desk {
     if(r.Number<=new Version(BuildInfo.Version)){msg.Text="Установлена актуальная версия "+BuildInfo.Version+".";return;}
     msg.Text="Доступна версия "+r.Number+".";
     using(var dialog=Offer(r.Number.ToString()))if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-    if(!String.Equals(Application.ExecutablePath,Path.Combine(installDir,BuildInfo.ProgramName),StringComparison.OrdinalIgnoreCase)||!File.Exists(Path.Combine(installDir,"Uninstall.exe")))
+    if(!String.Equals(Application.ExecutablePath,Path.Combine(installDir,"DomainDesk.exe"),StringComparison.OrdinalIgnoreCase)||!File.Exists(Path.Combine(installDir,"Uninstall.exe")))
      throw new IOException("Автообновление доступно в установленной версии. Откройте DomainDesk через меню «Пуск».");
     Enabled=false;UseWaitCursor=true;
     msg.Text="Загружаем установщик и проверяем подпись…";

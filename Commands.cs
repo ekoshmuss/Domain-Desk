@@ -131,7 +131,7 @@ partial class Desk {
   if((mac[0]&1)!=0||mac.All(b=>b==0))throw new Exception("Неверный MAC-адрес компьютера.");
   var data=new byte[102];for(int i=0;i<data.Length;i++)data[i]=i<6?(byte)255:mac[i%6];return data;
  }
- static string MacKey(string host){return @"HKEY_CURRENT_USER\Software\"+BuildInfo.DirectoryName+@"\Wake\"+host.ToLowerInvariant();}
+ static string MacKey(string host){return @"HKEY_CURRENT_USER\Software\DomainDesk\Wake\"+host.ToLowerInvariant();}
 
  static void Remember(string host,string mac){
   if(!Host(host))return;MagicPacket(mac);Registry.SetValue(MacKey(host),"MAC",NormalizeMac(mac));

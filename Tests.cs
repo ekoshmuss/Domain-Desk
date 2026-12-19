@@ -2,31 +2,9 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 partial class Desk {
- static void TestActivation(){
-  sessionKey=RandomBytes(32);
-  var op=NewOperator("demo","test-password",Grant.CustomTabs|Grant.Home|Grant.View|Grant.Consent);
-  var server=new Server{Title="Central",Domain="example.test",Address="dc.example.test",Dns="192.0.2.1",Login="private-admin",Password="private-password"};
-  var token=NewToken(op.Name);var newer=NewToken(op.Name);
-  if(!SameBytes(ReadToken(TokenText(token)),token)||PublicName(token)!=PublicName(newer)||SameBytes(newer,token))throw new Exception("Activation rotation");
-  var payload=ClientPayload(op,new[]{server},0,"delegated@example.test","unique-demo-pass",RandomBytes(32));
-  var raw=System.Text.Encoding.UTF8.GetString(payload);
-  if(raw.Contains(server.Login)||raw.Contains(server.Password))throw new Exception("Administrative credential export");
-  var packet=EncryptBundle(token,op.Salt,IssuanceKey(op,"test-password"),payload);
-  CheckBundle(token,packet);
-  var profile=ParseClient(DecryptBundle(token,packet,"test-password"),"DEMO");
-  if(profile.Identity.Rights!=op.Rights||profile.Profiles[0].Name!="Central"||profile.Profiles[0].Password!="unique-demo-pass")throw new Exception("Activation import");
-  try{CheckBundle(newer,packet);throw new Exception("Wrong activation accepted");}catch(CryptographicException){}
-  try{DecryptBundle(token,packet,"bad-password");throw new Exception("Password accepted");}catch(CryptographicException){}
-  try{ParseClient(payload,"wrong");throw new Exception("User accepted");}catch(CryptographicException){}
-  packet[33]^=1;try{CheckBundle(token,packet);throw new Exception("Altered packet");}catch(CryptographicException){}
-  op.Rights=Grant.All;
-  try{ClientPayload(op,new[]{server},0,"delegated@example.test","unique-demo-pass",RandomBytes(32));throw new Exception("Admin profile exported");}catch(InvalidDataException){}
-  Console.WriteLine("Activation format, password, role isolation, metadata, tamper and key rotation OK");
- }
  public static void Test(){
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   try{
-   TestActivation();
    if(DisplayScale(1920,1080,1)!=1.25f||DisplayScale(2560,1440,1)!=1.5f||DisplayScale(1920,1080,1.5f)!=1.5f||DisplayScale(1366,768,1)!=1)throw new Exception("Display scaling");
    if((int)normal.Size!=Px(14)||mini.Size<Px(12))throw new Exception("Font scaling");
    Console.WriteLine("Full HD, QHD, small screen and Windows scale OK");

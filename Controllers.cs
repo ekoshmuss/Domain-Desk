@@ -57,7 +57,7 @@ partial class Desk {
    servers=next;active=index;
    if(index<0){domain=controller=user=secret=workstationDns="";silent=false;endpoint=null;}
    else servers[index].Apply();
-   if(BuildInfo.Client)SaveClientSelection();else Save(false);
+   Save(false);
   }catch{servers=previous;active=old;saved.Apply();endpoint=ep;throw;}
  }
  Label indicator=new Label{Dock=DockStyle.Right,Width=255,TextAlign=ContentAlignment.MiddleRight,Font=new Font("Segoe UI",10,FontStyle.Bold)};

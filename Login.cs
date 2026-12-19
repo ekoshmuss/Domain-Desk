@@ -64,7 +64,7 @@ partial class Desk {
    if(!File.Exists(RecoveryPath(op)))throw new CryptographicException();
    return ProtectedData.Unprotect(File.ReadAllBytes(RecoveryPath(op)),CodeEntropy(code),DataProtectionScope.CurrentUser);
   });
-  var old=current;CheckIssued(old);
+  var old=current;
   var replacement=NewOperator(current.Name,password,current.Rights);
   int index=accounts.IndexOf(old);
   ForgetLogin();
@@ -74,7 +74,6 @@ partial class Desk {
   try{File.Delete(RecoveryPath(old));}catch(IOException){}catch(UnauthorizedAccessException){}
  }
  static bool Login(){
-  if(BuildInfo.Client)return ClientLogin();
   bool create=!File.Exists(config);
   if(!create&&ResumeLogin()){Record("Вход",localName+" • сохранённый вход");return true;}
   using(var f=new AccessWindow(create?(File.Exists(legacy)?AccessMode.Migrate:AccessMode.Create):AccessMode.Login))
@@ -105,7 +104,7 @@ partial class Desk {
   bool busy;
   int y;
   public AccessWindow(AccessMode page){
-   Font=normal;BackColor=paper;ForeColor=ink;Text=BuildInfo.Title;DoubleBuffered=true;
+   Font=normal;BackColor=paper;ForeColor=ink;Text="DomainDesk";DoubleBuffered=true;
    FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
    FormClosing+=(s,e)=>{if(busy)e.Cancel=true;};
