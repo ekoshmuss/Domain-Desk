@@ -27,7 +27,7 @@ partial class Desk {
   serverList.SuspendLayout();
   while(serverList.Controls.Count>0)serverList.Controls[0].Dispose();
   serverList.Controls.Add(new Label{Text="НАСТРОЙКИ",Font=big,ForeColor=blue,Left=0,Top=26,AutoSize=true});
-  var count=new Label{Text="Серверы    "+servers.Count+" из "+Limit,ForeColor=ink,Font=normal,Left=190,Top=34,AutoSize=true};
+  var count=new Label{Text="Серверы    "+servers.Count+" из "+Limit,ForeColor=ink,Font=normal,Left=242,Top=34,AutoSize=true};
   serverList.Controls.Add(count);
   if(EditSettings){
    var add=Btn("+   Добавить сервер",198,delegate{OpenEditor(servers.Count);});
@@ -53,6 +53,23 @@ partial class Desk {
    serverList.Controls.Add(row);
   }
   foreach(Control child in serverList.Controls)LayoutScale(child);
+  var find=new FindBox{Left=Px(189),Top=Px(25)};
+  serverList.Controls.Add(find);
+  count.AutoSize=false;count.Width=Px(165);count.Height=Px(26);
+  find.SizeChanged+=delegate{count.Visible=!find.Expanded;};
+  var lines=serverList.Controls.OfType<ServerLine>().ToArray();
+  var empty=new Label{Text="Серверы не найдены",Font=normal,ForeColor=blue,AutoSize=true,Left=Px(4),Top=Px(207),Visible=false};
+  serverList.Controls.Add(empty);
+  find.Input.TextChanged+=delegate{
+   serverList.SuspendLayout();serverList.AutoScrollPosition=Point.Empty;
+   int n=0;
+   for(int i=0;i<lines.Length;i++){
+    bool match=ServerMatches(servers[i],find.Input.Text);
+    lines[i].Visible=match;if(match)lines[i].Top=Px(184+73*n++);
+   }
+   empty.Visible=lines.Length>0&&n==0;
+   serverList.ResumeLayout();
+  };
   serverList.ResumeLayout();
  }
  class ZoomCard:Panel{

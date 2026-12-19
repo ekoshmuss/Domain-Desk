@@ -133,6 +133,21 @@ partial class Desk {
   check.Location=new Point(30,147);check.BackColor=aqua;
   card.Controls.AddRange(new Control[]{check,msg});
   foreach(Control child in page.Controls)LayoutScale(child);
+  var find=new FindBox{Left=Px(245),Top=Px(24)};
+  page.Controls.Add(find);
+  var empty=new Label{Text="Совпадений нет",Font=normal,ForeColor=blue,AutoSize=true,Left=Px(4),Top=Px(102),Visible=false};
+  page.Controls.Add(empty);
+  Action filter=delegate{
+   var query=find.Input.Text.Trim();
+   bool found=false;
+   foreach(Control child in card.Controls){
+    bool hit=query.Length>0&&child.Text.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
+    if(child is Label)child.BackColor=hit?pale:Color.White;
+    found|=hit;
+   }
+   card.Visible=query.Length==0||found;empty.Visible=query.Length>0&&!found;
+  };
+  find.Input.TextChanged+=delegate{filter();};msg.TextChanged+=delegate{filter();};
   check.Click+=async delegate{
    check.Enabled=false;
    try{

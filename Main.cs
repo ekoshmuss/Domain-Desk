@@ -10,7 +10,7 @@ partial class Desk {
  Deck tabs=new Deck{Dock=DockStyle.Fill};
  List<string[]> machines=new List<string[]>(),people=new List<string[]>();
  HashSet<string> fav=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
- Label status=new Label{Dock=DockStyle.Bottom,Height=36,TextAlign=ContentAlignment.MiddleLeft};
+ InfoStrip status=new InfoStrip();
  Action[] renders=Enumerable.Repeat<Action>(delegate{},9).ToArray();
  void RenderCurrent(){if(tabs.SelectedTab!=null&&tabs.SelectedTab.Tag is int)renders[(int)tabs.SelectedTab.Tag]();}
  bool signOut;
@@ -38,7 +38,7 @@ partial class Desk {
    foreach(var pair in previous.daily)daily[pair.Key]=pair.Value;
    machines=previous.machines;people=previous.people;catalogReady=previous.catalogReady;
    stateCache=previous.stateCache;sleepEvents=previous.sleepEvents;
-   status.Text=previous.status.Text;Health(previous.online);
+   status.Set(previous.status.Text,previous.status.Error);Health(previous.online);
    compact=previous.compact;expanded=previous.expanded;
    StartPosition=FormStartPosition.Manual;
    var rect=previous.zoomBounds;var area=Screen.FromRectangle(rect).WorkingArea;

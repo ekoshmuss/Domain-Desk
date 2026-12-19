@@ -1,8 +1,33 @@
 using System;
 using System.IO;
+using System.Windows.Forms;
 using System.Security.Cryptography;
 partial class Desk {
+ class ScrollFixture:Table{
+  public ScrollFixture():base(new[]{"Имя"},new[]{100}){Devices=true;Width=Px(940);Height=Px(500);}
+  public void Check(){
+   for(int i=0;i<100;i++)Items.Add(new ListViewItem("PC"+i));
+   EndUpdate();
+   OnKeyDown(new KeyEventArgs(Keys.End));
+   if(End!=100||Selected!=99||Start!=100-PageSize)throw new Exception("Scroll end");
+   OnKeyDown(new KeyEventArgs(Keys.Home));
+   for(int i=0;i<PageSize;i++)OnKeyDown(new KeyEventArgs(Keys.Down));
+   if(Start!=1||Selected!=PageSize)throw new Exception("Scroll by row");
+   OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,Width-Px(10),Px(59),0));
+   OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,Width-Px(10),Height,0));
+   OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,Width-Px(10),Height,0));
+   if(End!=100)throw new Exception("Scroll thumb");
+   Items.RemoveRange(2,98);EndUpdate();
+   if(Start!=0||End!=2)throw new Exception("Short filter");
+  }
+ }
  public static void Test(){
+  using(var list=new ScrollFixture())list.Check();
+  using(var strip=new InfoStrip()){
+   strip.Set("Ошибка",true);if(!strip.Error)throw new Exception("Error ticker");
+   strip.Text="OK";if(strip.Error)throw new Exception("Stale ticker");
+  }
+  Console.WriteLine("Continuous device scrolling, draggable thumb, filters and error strip OK");
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   try{
    if(DisplayScale(1920,1080,1)!=1.25f||DisplayScale(2560,1440,1)!=1.5f||DisplayScale(1920,1080,1.5f)!=1.5f||DisplayScale(1366,768,1)!=1)throw new Exception("Display scaling");
@@ -175,6 +200,17 @@ partial class Desk {
     f.machines.Add(pc2);f.stateCache[pc2[1]]=new MachineInfo{Network="Не в сети"};
     f.StartPosition=System.Windows.Forms.FormStartPosition.Manual;f.Location=new System.Drawing.Point(-6000,-6000);
     f.ShowInTaskbar=false;f.Opacity=0;f.Show();System.Windows.Forms.Application.DoEvents();
+    foreach(Sheet section in f.tabs.TabPages){
+     if(section.Controls.Find("SectionFind",true).Length!=1)throw new Exception("Search missing "+section.Text);
+    }
+    f.tabs.SelectedTab=f.managementPage;
+    var searchBox=f.managementFilters.Find;
+    searchBox.ShowInput(true);searchBox.Input.Text="OFFLINE.EXAMPLE.TEST";
+    if(f.homeTable.Items.Count!=1||!searchBox.Input.Visible||searchBox.Right>f.selector.Left)throw new Exception("Inline search");
+    searchBox.ShowInput(false);
+    if(f.homeTable.Items.Count!=f.machines.Count||searchBox.Input.Visible)throw new Exception("Clear search");
+    if(!ServerMatches(servers[0],"основной")||ServerMatches(servers[1],"основной"))throw new Exception("Server search");
+    Console.WriteLine("Section search, server matching, reset and picker spacing OK");
     foreach(Metric metric in Enum.GetValues(typeof(Metric))){
      f.tabs.SelectedTab=f.monitoring;f.UpdateSummary();
      f.managementFilters.Search.Text="stale";f.homeTable.Start=100;f.homeTable.IpOrder=-1;

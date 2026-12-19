@@ -94,6 +94,55 @@ partial class Desk {
   if(font.Unit==GraphicsUnit.Pixel)TextRenderer.DrawText(g,text,font,bounds,color,flags);
   else using(var face=UiFont(font.Name,font.SizeInPoints*96f/72f,font.Style))TextRenderer.DrawText(g,text,face,bounds,color,flags);
  }
+ class InfoStrip:Control{
+  public bool ClockBadge,HealthBadge;
+  public bool Error{get;private set;}
+  readonly Timer timer=new Timer{Interval=25};
+  readonly System.Diagnostics.Stopwatch elapsed=new System.Diagnostics.Stopwatch();
+  public InfoStrip(){
+   DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;Font=mini;
+   timer.Tick+=delegate{Invalidate();};
+  }
+  protected override void Dispose(bool disposing){if(disposing)timer.Dispose();base.Dispose(disposing);}
+  public override string Text{get{return base.Text;}set{Set(value,false);}}
+  public void Set(string value,bool error){
+   if(IsDisposed)return;
+   Error=error;
+   base.Text=(value??"").Replace("\r"," ").Replace("\n"," ");
+   elapsed.Reset();timer.Stop();
+   if(error){elapsed.Start();timer.Start();}
+   Invalidate();
+  }
+  protected override void OnMouseEnter(EventArgs e){if(Error){elapsed.Stop();timer.Stop();}base.OnMouseEnter(e);}
+  protected override void OnMouseLeave(EventArgs e){if(Error){elapsed.Start();timer.Start();}base.OnMouseLeave(e);}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);g.Clear(paper);
+   int w=Dip(Width)-(ClockBadge||HealthBadge?4:10),h=Dip(Height),y=(h-34)/2;
+   if(w<40||Text=="")return;
+   Color tint=Error?Color.FromArgb(169,44,64):ClockBadge||HealthBadge?ForeColor:blue;
+   Box(g,Color.White,0,y,w,34,12);
+   Box(g,ClockBadge?pale:Color.FromArgb(Error?32:HealthBadge?23:13,tint),0,y,w,34,12);
+   if(HealthBadge){
+    Box(g,Color.FromArgb(32,tint),12,y+8,18,18,9);
+    Box(g,tint,17,y+13,8,8,4);
+    Txt(g,Text,strong,tint,38,y,w-40,34);
+    return;
+   }
+   Txt(g,ClockBadge?"\uE823":Error?"\uE7BA":"\uE946",smallIcon,tint,8,y,26,34,true);
+   if(!Error){
+    Txt(g,Text,ClockBadge?strong:mini,ClockBadge?blue:ink,39,y,w-47,34);return;
+   }
+   var saved=g.Save();g.ResetTransform();
+   var area=new Rectangle(Px(39),Px(y),Px(w-50),Px(34));
+   g.SetClip(area,CombineMode.Intersect);
+   var flags=TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping;
+   int length=TextRenderer.MeasureText(Text,strong,Size.Empty,flags).Width;
+   int span=Math.Max(area.Width,length+Px(65));
+   int offset=(int)(Math.Max(0,elapsed.Elapsed.TotalSeconds-1.5)*Px(47)%span);
+   for(int i=0;i<2;i++)TextRenderer.DrawText(g,Text,strong,new Rectangle(area.Left-offset+i*span,area.Top,length+2,area.Height),tint,flags);
+   g.Restore(saved);
+  }
+ }
  class SoftButton:Button {
   public bool Circle;public string Glyph;public Color Surface=Color.Empty;
   bool hover;
@@ -103,7 +152,26 @@ partial class Desk {
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(!Surface.IsEmpty?Surface:Parent==null?paper:Parent.BackColor);
    Color c=!Enabled?pale:hover?ControlPaint.Dark(BackColor,0.08f):BackColor;
-   Box(g,c,0,0,Width,Height,Circle?Height/2:10);
+   if(Circle){
+    float cx=this.Width/(2*density),cy=this.Height/(2*density),radius=Math.Min(cx,cy)-1.5f;
+    g.PixelOffsetMode=PixelOffsetMode.Default;
+    using(var fill=new SolidBrush(c))g.FillEllipse(fill,cx-radius,cy-radius,2*radius,2*radius);
+    using(var pen=new Pen(Enabled?Color.White:lav,1.85f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round}){
+     if(Glyph=="\uE721"){
+      g.DrawEllipse(pen,cx-8,cy-8,12,12);
+      g.DrawLine(pen,cx+2.5f,cy+2.5f,cx+8,cy+8);
+     }else if(Glyph=="\uE72C"){
+      g.DrawArc(pen,cx-7.5f,cy-7.5f,15,15,-38,300);
+      g.DrawLines(pen,new[]{new PointF(cx-5,cy-10),new PointF(cx,cy-7.5f),new PointF(cx-3,cy-3)});
+     }else{
+      g.DrawLine(pen,cx-7,cy,cx+7,cy);
+      if(Glyph=="\uE710")g.DrawLine(pen,cx,cy-7,cx,cy+7);
+     }
+    }
+    if(Focused&&ShowFocusCues)using(var focus=new Pen(Color.White,1){DashStyle=DashStyle.Dot})g.DrawEllipse(focus,cx-radius+3,cy-radius+3,radius*2-6,radius*2-6);
+    return;
+   }
+   Box(g,c,0,0,Width,Height,10);
    Txt(g,Glyph??Text,Glyph==null?strong:Text=="×"?smallIcon:symbol,Enabled?ForeColor:Color.FromArgb(145,134,182),4,0,Width-8,Height,true);
    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(Px(6),Px(6),Px(Width-12),Px(Height-12)));
   }
@@ -135,7 +203,7 @@ partial class Desk {
   }
 
   int Step{get{return Math.Min(51,Math.Max(30,(Dip(Height)-(Dip(Height)>660?282:201))/Math.Max(1,app.tabs.TabCount)));}}
-  int Y(int i){return 92+i*Step+(i>=4?10:0);}
+  int Y(int i){return 92+i*Step;}
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);bool full=Width>=185;int w=Width-5;
    Shadow(g,-22,0,w+23,Height-2,22);
@@ -164,31 +232,36 @@ partial class Desk {
    if(full){
     Box(g,Color.FromArgb(249,209,163),15,Height-56,36,36,18);
     Txt(g,(localName??" ").Substring(0,1).ToUpper(),strong,ink,15,Height-56,36,36,true);
-    Txt(g,localName,strong,Color.White,60,Height-60,w-101,22);
-    Txt(g,Can(Grant.Admin)?"Администратор":"Пользователь",mini,pale,60,Height-39,w-92,20);
+    Txt(g,localName,strong,Color.White,60,Height-60,w-111,22);
+    Txt(g,Can(Grant.Admin)?"Администратор":"Пользователь",mini,pale,60,Height-39,w-111,20);
    }
-   int dx=full?w-31:w/2-10,dy=Height-49;
-   if(hover==-3)Box(g,Color.FromArgb(145,131,211),dx-6,dy-7,34,34,9);
+   var exit=ExitBounds();
+   int dx=exit.X+8,dy=exit.Y+8;
+   Box(g,hover==-3?lav:Color.FromArgb(132,117,201),exit.X,exit.Y,36,36,11);
    using(var p=new Pen(Color.White,2)){
     p.StartCap=p.EndCap=LineCap.Round;
     g.DrawLines(p,new[]{new Point(dx+8,dy),new Point(dx,dy),new Point(dx,dy+19),new Point(dx+8,dy+19)});
     g.DrawLine(p,dx+6,dy+10,dx+20,dy+10);g.DrawLines(p,new[]{new Point(dx+15,dy+5),new Point(dx+20,dy+10),new Point(dx+15,dy+15)});
    }
   }
-  int Hit(int y){
-   if(y<76)return -2;if(y>Dip(Height)-75)return -3;
+  Rectangle ExitBounds(){
+   int w=Dip(Width)-5;
+   return new Rectangle(Dip(Width)>=185?w-48:(w-36)/2,Dip(Height)-56,36,36);
+  }
+  int Hit(int x,int y){
+   if(y<76)return -2;if(ExitBounds().Contains(x,y))return -3;
    for(int i=0;i<app.tabs.TabCount;i++)if(y>=Y(i)&&y<Y(i)+Step-7)return i;return -1;
   }
   protected override void OnMouseMove(MouseEventArgs e){
-   int i=Hit(Dip(e.Y));if(hover==i)return;hover=i;Cursor=Cursors.Default;
+   int i=Hit(Dip(e.X),Dip(e.Y));if(hover==i)return;hover=i;Cursor=Cursors.Default;
    Invalidate();
   }
   protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){
    if(!app.tabs.Enabled||e.Button!=MouseButtons.Left)return;
-   int i=Hit(Dip(e.Y));
+   int i=Hit(Dip(e.X),Dip(e.Y));
    if(i==-2){app.ToggleRail();}
-   else if(i==-3&&e.X>Width-Px(53)){ForgetLogin();Record("Выход",localName);app.signOut=true;app.Close();}
+   else if(i==-3){ForgetLogin();Record("Выход",localName);app.signOut=true;app.Close();}
    else if(i>=0)app.tabs.SelectedIndex=i;
   }
  }
@@ -216,8 +289,8 @@ partial class Desk {
   BackColor=paper;ForeColor=ink;Padding=Padding.Empty;DoubleBuffered=true;
   rail=new Rail(this);Disposed+=delegate{slide.Dispose();};
   var work=new Panel{Dock=DockStyle.Fill,BackColor=paper,Padding=new Padding(Px(22),Px(10),Px(26),Px(5))};
-  var footer=new Panel{Dock=DockStyle.Bottom,Height=Px(38)};
-  status.Dock=DockStyle.Fill;status.AutoEllipsis=true;status.Font=mini;status.ForeColor=ink;indicator.Font=strong;indicator.Width=Px(196);
+  var footer=new Panel{Dock=DockStyle.Bottom,Height=Px(47)};
+  status.Dock=DockStyle.Fill;status.Font=mini;status.ForeColor=ink;indicator.Font=strong;indicator.Width=Px(221);
   footer.Controls.Add(status);footer.Controls.Add(indicator);
   heading=new Label{Dock=DockStyle.Top,Height=26,Font=mini,ForeColor=blue,TextAlign=ContentAlignment.MiddleRight};
   work.Controls.Add(tabs);work.Controls.Add(footer);Controls.Add(work);Controls.Add(rail);
@@ -225,6 +298,10 @@ partial class Desk {
   SizeChanged+=delegate{SizeRail();};SizeRail();
  }
  protected override bool ProcessCmdKey(ref Message msg,Keys keys){
+  if(keys==(Keys.Control|Keys.F)&&tabs.Enabled&&tabs.SelectedTab!=null){
+   var box=tabs.SelectedTab.Controls.Find("SectionFind",true).OfType<FindBox>().FirstOrDefault(b=>b.Visible);
+   if(box!=null){box.ShowInput(true);return true;}
+  }
   if((keys==(Keys.Control|Keys.Tab)||keys==(Keys.Control|Keys.Shift|Keys.Tab))&&tabs.Enabled&&tabs.TabCount>0){
    tabs.SelectedIndex=(tabs.SelectedIndex+(keys.HasFlag(Keys.Shift)?-1:1)+tabs.TabCount)%tabs.TabCount;return true;
   }

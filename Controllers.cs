@@ -60,7 +60,7 @@ partial class Desk {
    Save(false);
   }catch{servers=previous;active=old;saved.Apply();endpoint=ep;throw;}
  }
- Label indicator=new Label{Dock=DockStyle.Right,Width=255,TextAlign=ContentAlignment.MiddleRight,Font=new Font("Segoe UI",10,FontStyle.Bold)};
+ InfoStrip indicator=new InfoStrip{Dock=DockStyle.Right,HealthBadge=true};
  Label heading;
  Button selector;
  Action resetEditor;
@@ -72,7 +72,7 @@ partial class Desk {
  void Health(bool? ok){
   online=ok;if(rail!=null)rail.Invalidate();
   indicator.ForeColor=ok==true?Color.FromArgb(15,125,70):ok==false?Color.Firebrick:Color.SlateGray;
-  indicator.Text=ok==true?"●  Сервер доступен":ok==false?"●  Сервер недоступен":active<0?"●  Контроллер не выбран":"●  Проверка сервера…";
+  indicator.Text=ok==true?"Сервер доступен":ok==false?"Сервер недоступен":active<0?"Контроллер не выбран":"Проверка сервера…";
  }
  class Notice:Form {public Notice(){DoubleBuffered=true;}protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}} protected override bool ShowWithoutActivation{get{return true;}}}
  void ErrorNotice(string title,string detail){
@@ -92,7 +92,7 @@ partial class Desk {
   RoundWindow(note);toast=note;note.Show();timer.Start();
  }
  void Failure(string title,string detail){
-  status.Text=title+"  •  "+detail;
+  status.Set(title+"  •  "+detail,true);
   ErrorNotice(title,detail);
   try{Record(title,detail);}catch(IOException){}catch(UnauthorizedAccessException){}
  }
