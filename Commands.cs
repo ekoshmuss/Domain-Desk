@@ -71,7 +71,7 @@ partial class Desk {
    host=name;commands=cmd;Font=normal;BackColor=paper;DoubleBuffered=true;KeyPreview=true;
    FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterParent;ShowInTaskbar=false;
    ClientSize=new Size(536,directory?250:cmd?298:202);Text=directory?"Пользователь AD":cmd?"Команды":"Подключение";
-   string[] names=directory?new[]{"Переименовать","Изменить пароль",disabled.Value?"Включить пользователя":"Отключить пользователя"}:cmd?operations:new[]{"Просмотр","Управление RDP"};
+   string[] names=directory?new[]{"Переименовать","Изменить пароль",disabled.Value?"Включить пользователя":"Отключить пользователя","Разблокировать пользователя"}:cmd?operations:new[]{"Просмотр","Управление RDP"};
    Items=new Button[names.Length];
    for(int j=0;j<names.Length;j++){
     int k=j;
@@ -79,10 +79,9 @@ partial class Desk {
     b.SetBounds(24+(j%2)*251,122+j/2*60,237,47);
     b.BackColor=cmd?new[]{coral,lav,blue,aqua}[j]:j==0?aqua:blue;
     if(directory){
-     b.BackColor=j==0?blue:j==1?aqua:disabled.Value?Color.SeaGreen:Color.FromArgb(193,57,68);
-     if(j==2)b.Width=488;
+     b.BackColor=j==0?blue:j==1?aqua:j==3?Color.SeaGreen:disabled.Value?blue:Color.FromArgb(193,57,68);
     }
-    b.Enabled=directory?Can(Grant.Admin):cmd?Can(Grant.Execute):j==0?ViewAvailable:Can(Grant.Control);
+    b.Enabled=directory?Can(Grant.Admin|Grant.DirectoryTab)&&(j!=3||!disabled.Value):cmd?Can(Grant.Execute):j==0?ViewAvailable:Can(Grant.Control);
     Items[j]=b;Controls.Add(b);
    }
    if(cmd&&Can(Grant.Execute)){

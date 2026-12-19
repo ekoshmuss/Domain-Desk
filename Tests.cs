@@ -174,9 +174,20 @@ partial class Desk {
     person[7]="1";
     try{DirectoryFlags(person,"support@example.test");throw new Exception("Protected account");}catch(InvalidOperationException){}
     foreach(bool disabled in new[]{true,false})using(var adMenu=new ActionWindow("demo",false,disabled)){
-     if(adMenu.Items.Length!=3||!adMenu.Items[2].Text.StartsWith(disabled?"Включить":"Отключить"))throw new Exception("AD actions");
+     if(adMenu.Items.Length!=4||!adMenu.Items[2].Text.StartsWith(disabled?"Включить":"Отключить")||adMenu.Items[3].Enabled==disabled)throw new Exception("AD actions");
     }
-    Console.WriteLine("AD menu, input validation and protected users OK (offline)");
+    int writes=0,lockState=0x800010;
+    Action clearLock=delegate{writes++;lockState=0x800000;};
+    if(!UnlockDirectoryUser(512,()=>lockState,clearLock)||UnlockDirectoryUser(512,()=>lockState,clearLock)||writes!=1)throw new Exception("AD unlock");
+    try{UnlockDirectoryUser(514,()=>16,clearLock);throw new Exception("Disabled user");}catch(InvalidOperationException){}
+    try{UnlockDirectoryUser(512,()=>null,clearLock);throw new Exception("Missing lock flag");}catch(InvalidOperationException){}
+    try{UnlockDirectoryUser(512,()=>16,delegate{});throw new Exception("Lock verification");}catch(InvalidOperationException){}
+    if(writes!=1)throw new Exception("Unexpected AD write");
+    Console.WriteLine("AD menu, unlock, input validation and protected users OK (offline)");
+    var screenshotStats=new DailyStats();
+    for(int sampleIndex=0;sampleIndex<940;sampleIndex++)screenshotStats.Sample(sampleIndex<168?"В сети":sampleIndex%2==0?"Не в сети":"Нет ответа");
+    screenshotStats.Sample("Нет DNS");screenshotStats.Sample("Неизвестно");
+    if(screenshotStats.Samples!=940||screenshotStats.Online!=168||screenshotStats.Average.Replace(',','.')!="17.9%")throw new Exception("Daily percentage");
     f.catalogReady=true;
     var ctrl=MachineRow("dc","dc.example.test","516");
     f.machines.Add(ctrl);

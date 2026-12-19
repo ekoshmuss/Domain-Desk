@@ -72,7 +72,20 @@ partial class Desk {
    Txt(g,password?"Повторите пароль":"Логин (sAMAccountName)",normal,ink,28,165,412,26);
   }
  }
- static void WriteDirectoryUser(string[] row,int choice,string first,string second,string server,string login,string key){
+ static bool UnlockDirectoryUser(int flags,Func<object> read,Action clear){
+  if((flags&2)!=0)throw new InvalidOperationException("Учётная запись отключена.");
+  Func<bool> locked=delegate{
+   int computed;
+   if(!Int32.TryParse(Convert.ToString(read()),out computed)||computed<0)
+    throw new InvalidOperationException("Контроллер не сообщил состояние блокировки.");
+   return (computed&0x10)!=0;
+  };
+  if(!locked())return false;
+  clear();
+  if(locked())throw new InvalidOperationException("Контроллер по-прежнему сообщает о блокировке. Проверьте источник повторных попыток входа.");
+  return true;
+ }
+ static bool WriteDirectoryUser(string[] row,int choice,string first,string second,string server,string login,string key){
   Require(Grant.Admin|Grant.DirectoryTab);
   int flags=DirectoryFlags(row,login);
   using(var entry=new DirectoryEntry("LDAP://"+server+"/<GUID="+BitConverter.ToString(new Guid(row[4]).ToByteArray()).Replace("-","")+">",login,key,
@@ -82,6 +95,16 @@ partial class Desk {
    fresh[4]=entry.Guid.ToString("N");
    if(!String.Equals(entry.SchemaClassName,"user",StringComparison.OrdinalIgnoreCase)||!fresh.SequenceEqual(row)||DirectoryFlags(fresh,login)!=flags)
     throw new InvalidOperationException("Запись изменилась. Обновите список и повторите действие.");
+   if(choice==3){
+    const string computed="msDS-User-Account-Control-Computed";
+    return UnlockDirectoryUser(flags,delegate{
+     entry.RefreshCache(new[]{computed});
+     return entry.Properties[computed].Value;
+    },delegate{
+     entry.Properties["lockoutTime"].Value=0;
+     entry.CommitChanges();
+    });
+   }
    byte[] bytes=null;
    try{
     if(choice==0){
@@ -93,6 +116,7 @@ partial class Desk {
     }else if(choice==2)entry.Properties["userAccountControl"].Value=flags^2;
     else throw new ArgumentOutOfRangeException();
     entry.CommitChanges();
+    return true;
    }finally{if(bytes!=null)Array.Clear(bytes,0,bytes.Length);}
   }
  }
@@ -121,19 +145,22 @@ partial class Desk {
       target+=" → "+second;
      }
     }
+   }else if(choice==3){
+    if(disabled||!ShowCommandNotice(this,NoticeKind.Confirm,"Разблокировать пользователя?",target+"\r\nПароль останется прежним.","Разблокировать"))return;
    }else if(!ShowCommandNotice(this,disabled?NoticeKind.Confirm:NoticeKind.Force,action+"?",target,disabled?"Включить":"Отключить"))return;
    if(stamp!=generation||server!=endpoint||!people.Contains(row))return;
    busy=true;Enabled=false;UseWaitCursor=true;
    try{
-    await Task.Run(()=>WriteDirectoryUser(row,choice,first,second,server,login,key));
-    done=true;first="";
-    Record("AD • "+action,target);
-    if(choice!=1){
+    done=await Task.Run(()=>WriteDirectoryUser(row,choice,first,second,server,login,key));
+    first="";
+    Record("AD • "+(done?action:"Блокировка отсутствует"),target);
+    if(choice==0||choice==2){
      people=await Task.Run(()=>DirectoryRows(true));
      renders[1]();
     }
    }finally{if(!IsDisposed){Enabled=true;UseWaitCursor=false;}}
-   if(!IsDisposed)ShowCommandNotice(this,NoticeKind.Success,"Изменения сохранены",target);
+   if(!IsDisposed)ShowCommandNotice(this,done?NoticeKind.Success:NoticeKind.Info,
+    !done?"Пользователь не заблокирован":choice==3?"Пользователь разблокирован":"Изменения сохранены",target);
   }catch(Exception ex){
    if(IsDisposed)return;
    if(busy&&!done)try{Record("Ошибка AD • "+action,target+" • "+ex.HResult.ToString("X8"));}catch(System.IO.IOException){}catch(UnauthorizedAccessException){}

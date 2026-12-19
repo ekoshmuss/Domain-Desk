@@ -202,7 +202,7 @@ partial class Desk {
   }
   int pendingServers=tiles.Count-up-down;
   int samples=stats==null?0:stats.Samples,ok=stats==null?0:stats.Online;
-  string note=samples==0?"Нет проверок":"Проверок за день: "+samples;
+  string note=samples==0?"Нет проверок":"Проверок за сеанс: "+samples;
   if(stops>0)note="Проверок: "+samples+"  ·  Завершали работу: "+stops;
   overview.Cards=new[]{
    new SummaryStrip.Tile{Title="Серверы",Value=tiles.Count==0?"—":up+" из "+tiles.Count,Caption="доступны",
@@ -211,7 +211,7 @@ partial class Desk {
    new SummaryStrip.Tile{Title="Устройства AD",Value=catalogReady?(pcs+dc).ToString():"—",Caption="устройств",
     Icon="\uE7F4",First=SummaryStrip.PcColor,Second=SummaryStrip.DcColor,Parts=new[]{pcs,dc},Missing=!catalogReady,
     Labels=new[]{"Компьютеры","Контроллеры"},Note=catalogReady?"":active<0?"Выберите сервер":"Нет данных AD"},
-   new SummaryStrip.Tile{Title="Сегодня",Value=stats==null?"—":stats.Average,Caption="доступность",
+   new SummaryStrip.Tile{Title="Сегодня · проверки",Value=stats==null?"—":stats.Average,Caption="успешных",
     Icon="\uE9D9",First=Color.FromArgb(61,184,116),Second=Color.FromArgb(224,229,240),Parts=new[]{ok,samples-ok},
     Labels=new[]{"Успешно","Без связи"},Note=note}
   };
