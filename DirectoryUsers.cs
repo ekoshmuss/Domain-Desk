@@ -9,13 +9,23 @@ using System.Windows.Forms;
 partial class Desk {
  // The first four fields are visible. The remaining fields identify and protect the target.
  static readonly string[] personFields={"displayName","sAMAccountName","department","mail","objectGUID","userAccountControl","userPrincipalName","adminCount","isCriticalSystemObject"};
- static bool IsDirectoryDisabled(string[] row){
-  int flags;
-  return row!=null&&row.Length>=6&&Int32.TryParse(row[5],out flags)&&(flags&2)!=0;
+ const string computed="msDS-User-Account-Control-Computed";
+ // Keep transient lockout state out of the snapshot used to protect edits.
+ static readonly string[] directoryFields=personFields.Concat(new[]{computed}).ToArray();
+ enum DirectoryState { Unknown,Active,Disabled,Locked }
+ static DirectoryState UserState(string[] row){
+  int flags,bits;
+  if(row==null||row.Length<6||!Int32.TryParse(row[5],out flags)||flags<0)return DirectoryState.Unknown;
+  if((flags&2)!=0)return DirectoryState.Disabled;
+  if(row.Length!=directoryFields.Length||!Int32.TryParse(row[personFields.Length],out bits)||bits<0)return DirectoryState.Unknown;
+  return (bits&0x10)!=0?DirectoryState.Locked:DirectoryState.Active;
+ }
+ static bool MatchesUser(string[] row,int mode){
+  return mode==0||(int)UserState(row)==mode;
  }
  static int DirectoryFlags(string[] row,string login){
   int flags;Guid guid;
-  if(row.Length!=personFields.Length||!Guid.TryParseExact(row[4],"N",out guid)||guid==Guid.Empty||
+  if((row.Length!=personFields.Length&&row.Length!=directoryFields.Length)||!Guid.TryParseExact(row[4],"N",out guid)||guid==Guid.Empty||
      !Int32.TryParse(row[5],out flags)||(flags&512)==0||String.IsNullOrWhiteSpace(row[1]))
    throw new InvalidOperationException("Невозможно проверить запись. Обновите список пользователей AD.");
   string name=login.Split('\\').Last().Split('@')[0];
@@ -93,10 +103,9 @@ partial class Desk {
    entry.RefreshCache(personFields);
    var fresh=personFields.Select(p=>Convert.ToString(entry.Properties[p].Value)).ToArray();
    fresh[4]=entry.Guid.ToString("N");
-   if(!String.Equals(entry.SchemaClassName,"user",StringComparison.OrdinalIgnoreCase)||!fresh.SequenceEqual(row)||DirectoryFlags(fresh,login)!=flags)
+   if(!String.Equals(entry.SchemaClassName,"user",StringComparison.OrdinalIgnoreCase)||!fresh.SequenceEqual(row.Take(personFields.Length))||DirectoryFlags(fresh,login)!=flags)
     throw new InvalidOperationException("Запись изменилась. Обновите список и повторите действие.");
    if(choice==3){
-    const string computed="msDS-User-Account-Control-Computed";
     return UnlockDirectoryUser(flags,delegate{
      entry.RefreshCache(new[]{computed});
      return entry.Properties[computed].Value;
@@ -154,7 +163,10 @@ partial class Desk {
     done=await Task.Run(()=>WriteDirectoryUser(row,choice,first,second,server,login,key));
     first="";
     Record("AD • "+(done?action:"Блокировка отсутствует"),target);
-    if(choice==0||choice==2){
+    if(choice==3){
+     row[personFields.Length]="0";
+     renders[1]();
+    }else if(choice==0||choice==2){
      people=await Task.Run(()=>DirectoryRows(true));
      renders[1]();
     }

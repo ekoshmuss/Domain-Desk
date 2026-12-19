@@ -171,6 +171,15 @@ partial class Desk {
     var person=new[]{"Анна","demo","","",Guid.NewGuid().ToString("N"),"512","demo@example.test","",""};
     if(DirectoryFlags(person,"support@example.test")!=512||ValidateDirectoryInput(true,"x","y")==""||ValidateDirectoryInput(false,"Анна","bad/name")==""||ValidateDirectoryInput(false,"Анна","demo")!="")throw new Exception("Directory validation");
     try{DirectoryFlags(person,@"EXAMPLE\demo");throw new Exception("Service account");}catch(InvalidOperationException){}
+    var adRow=new string[directoryFields.Length];person.CopyTo(adRow,0);
+    if(!MatchesUser(adRow,0)||MatchesUser(adRow,1))throw new Exception("Unknown lock state");
+    foreach(int mode in new[]{1,2,3}){
+     adRow[5]=mode==2?"514":"512";adRow[9]=mode==1?"8388608":"8388624";
+     for(int filter=0;filter<4;filter++)if(MatchesUser(adRow,filter)!=(filter==0||filter==mode))throw new Exception("AD filter "+filter);
+    }
+    if(DirectoryFlags(adRow,"support@example.test")!=512)throw new Exception("Locked user snapshot");
+    adRow[9]="0";
+    if(MatchesUser(adRow,3)||!MatchesUser(adRow,1))throw new Exception("Unlock filter transition");
     person[7]="1";
     try{DirectoryFlags(person,"support@example.test");throw new Exception("Protected account");}catch(InvalidOperationException){}
     foreach(bool disabled in new[]{true,false})using(var adMenu=new ActionWindow("demo",false,disabled)){

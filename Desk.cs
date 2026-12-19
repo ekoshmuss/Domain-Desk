@@ -99,7 +99,7 @@ partial class Desk : Form {
   using(var entry=Bind(root.Properties["defaultNamingContext"].Value.ToString()))
   using(var q=new DirectorySearcher(entry)){
    q.Filter=people?"(&(objectCategory=person)(objectClass=user))":"(&(objectCategory=computer)(dNSHostName=*)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))";
-   var fields=people?personFields:new[]{"name","dNSHostName","primaryGroupID"};
+   var fields=people?directoryFields:new[]{"name","dNSHostName","primaryGroupID"};
    q.PropertiesToLoad.AddRange(fields);q.PageSize=500;q.ClientTimeout=TimeSpan.FromSeconds(30);
    using(var results=q.FindAll())foreach(SearchResult r in results){
     var row=fields.Select(k=>Read(r,k)).ToArray();

@@ -82,14 +82,14 @@ partial class Desk {
  void Page(string title,int index){
   bool devices=index==0||index==3||index==7;
   var page=new Sheet(title){BackColor=paper,Tag=index};
-  var bar=new FilterBar(title,devices?new[]{"Все","ПК","Контроллеры"}:index==2?new[]{"Все","Входы","Ошибки"}:new string[0]);
+  var bar=new FilterBar(title,devices?new[]{"Все","ПК","Контроллеры"}:index==2?new[]{"Все","Входы","Ошибки"}:new[]{"Все","Активные","Отключённые","Заблокированные"});
   var find=bar.Search;
   var columns=index==1?new[]{"Имя","Логин","Отдел","Почта"}:index==2?new[]{"Дата и время","Windows / логин","Событие","Подробности"}:new[]{"Имя","DNS-имя","IP-адрес","Сеть","Сеанс","Тип"};
   var list=new Table(columns,devices?new[]{16,22,14,12,20,16}:index==2?new[]{20,20,23,37}:new[]{29,21,21,29}){Devices=devices,DirectoryUsers=index==1};
   if(index==0){homeTable=list;managementPage=page;managementFilters=bar;}
   Action render=delegate{
    IEnumerable<string[]> rows=machines;
-   if(index==1)rows=people;
+   if(index==1)rows=people.Where(r=>MatchesUser(r,bar.Mode));
    if(index==2){
     rows=File.Exists(log)?File.ReadLines(log).Reverse().Select(l=>l.Split('\t')).Where(r=>r.Length>=4):new string[0][];
     if(bar.Mode>0)rows=rows.Where(r=>bar.Mode==1?r[2]=="Вход":r[2].StartsWith("Ошибка"));

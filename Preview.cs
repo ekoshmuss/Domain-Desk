@@ -51,7 +51,7 @@ partial class Desk{
     f.stateCache[dns]=new MachineInfo{Address="192.0.2."+(i+4),Network=i<39?"В сети":i<43?"Нет ответа":i<45?"Не в сети":i<47?"Нет DNS":"Неизвестно",Session=new[]{"","Вход не выполнен","","Неизвестно","Сеанс отключён",""}[i%6]};
    }
    foreach(var pair in f.stateCache)if(pair.Value.Session==""){var sample=new SessionInfo();sample.Add(8,"Console",0,"user"+pair.Key.Split('.')[0].Split('-')[1]);pair.Value.SetSession(sample);}
-   for(int n=0;n<8;n++)f.people.Add(new[]{"Пользователь "+(n+1),"user"+n,"Офис","user"+n+"@example.test","",n%3==1?"514":"512"});
+   for(int n=0;n<8;n++)f.people.Add(new[]{"Пользователь "+(n+1),"user"+n,"Офис","user"+n+"@example.test","",n%3==1?"514":"512","","","",n%3==2?"16":"0"});
    f.status.Text="Компьютеров    48      Пользователей    125      •      Просмотр с согласием";
    foreach(int i in new[]{0,1,4,5,6,7,8,9,10,11,12,13,14,15,16,17}){
     f.ClientSize=i==15?new Size(Px(1580),Px(922)):i==12?new Size(1920,1010):i==13?new Size(2540,1340):i==6||i==9||i==14?new Size(Px(964),Px(600)):new Size(Px(1350),Px(785));
