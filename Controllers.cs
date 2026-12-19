@@ -34,7 +34,11 @@ partial class Desk {
  static int active=-1;
  static void WriteServers(BinaryWriter w){
   if(servers.Count>Limit)throw new InvalidDataException();
-  if(servers.Count==0)return;
+  if(servers.Count==0){
+   // A legacy single-server profile may not have an explicit list yet.
+   if(!String.IsNullOrEmpty(domain)){w.Write(1);w.Write(0);w.Write(Server.Current().Name);}
+   return;
+  }
   w.Write(servers.Count);w.Write(active);
   for(int i=0;i<servers.Count;i++)if(i!=active)servers[i].Write(w);
   foreach(var item in servers)w.Write(item.Name);

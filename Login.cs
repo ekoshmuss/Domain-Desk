@@ -66,6 +66,7 @@ partial class Desk {
   });
   var old=current;
   var replacement=NewOperator(current.Name,password,current.Rights);
+  replacement.AcceptedTerms=old.AcceptedTerms;
   int index=accounts.IndexOf(old);
   ForgetLogin();
   accounts[index]=replacement;

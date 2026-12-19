@@ -1,3 +1,4 @@
+param([switch]$AgreementOnly)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 & .\Build-Icon.ps1
@@ -10,5 +11,5 @@ $check=Start-Process -FilePath "$PSScriptRoot\DomainDesk-Setup.exe" -ArgumentLis
 if($check.ExitCode){throw "Package verification failed"}
 & $csc /nologo /main:Tests /out:Tests.exe /r:System.Runtime.Serialization.dll /r:System.Management.dll /r:System.Security.dll /r:System.DirectoryServices.dll Desk.cs Profile.cs DirectoryUsers.cs Login.cs Main.cs Resolver.cs Controllers.cs Accounts.cs Status.cs Theme.cs Table.cs SettingsTheme.cs Monitoring.cs Dashboard.cs ServerTile.cs Commands.cs MacCache.cs Servers.cs Updates.cs Agreement.cs Version.cs Tests.cs
 if($LASTEXITCODE){throw "Test build failed"}
-.\Tests.exe
+if($AgreementOnly){.\Tests.exe --agreement}else{.\Tests.exe}
 if($LASTEXITCODE){throw "Tests failed"}

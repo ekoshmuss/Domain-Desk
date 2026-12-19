@@ -120,15 +120,55 @@ partial class Desk {
   var ok=Btn("Обновить",176,delegate{f.DialogResult=DialogResult.OK;});
   ok.BackColor=aqua;f.Actions(ok);f.Finish();return f;
  }
- static Form AgreementDialog(){
+ static string TermsId(string text){
+  using(var hash=SHA256.Create())return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(text)));
+ }
+ static bool AcceptCurrentTerms(Func<bool> ask){
+  string id=TermsId(Agreement.Text);
+  if(current.AcceptedTerms==id)return true;
+  if(!ask())return false;
+  var previous=current.AcceptedTerms;
+  current.AcceptedTerms=id;
+  try{Save(false);}
+  catch{current.AcceptedTerms=previous;throw;}
+  return true;
+ }
+ static bool ConfirmTerms(){
+  try{
+   if(AcceptCurrentTerms(delegate{
+    using(var dialog=AgreementDialog(true))return dialog.ShowDialog()==DialogResult.OK;
+   }))return true;
+   ForgetLogin();
+  }catch(Exception ex){
+   ShowCommandNotice(null,NoticeKind.Error,"Вход не выполнен","Не удалось подтвердить соглашение. "+ex.Message);
+  }
+  return false;
+ }
+ static Form AgreementDialog(bool signIn=false){
   var screen=Screen.FromPoint(Cursor.Position).WorkingArea;
   int w=Math.Min(710,Dip(screen.Width)-32),h=Math.Min(620,Dip(screen.Height)-40);
   var f=new Popup(Agreement.Title,"\uE8A5",w,h);
-  var body=new DialogCard{Left=22,Top=74,Width=w-44,Height=h-150,Padding=new Padding(17,14,9,14)};
+  if(signIn){
+   f.StartPosition=FormStartPosition.CenterScreen;f.ShowInTaskbar=true;
+   var name=f.Caption("Учётная запись DomainDesk    ·    "+localName,24,59,w-48,35,strong,ink);
+   name.AutoEllipsis=true;
+  }
+  var body=new DialogCard{Left=22,Top=signIn?98:74,Width=w-44,Height=h-(signIn?212:150),Padding=new Padding(17,14,9,14)};
   var reader=Agreement.Reader(normal,ink,blue);reader.Dock=DockStyle.Fill;
   body.Controls.Add(reader);f.Controls.Add(body);
-  var close=Btn("Закрыть",148,delegate{f.DialogResult=DialogResult.OK;});
-  close.SetBounds(w-170,h-59,148,39);f.Controls.Add(close);
+  if(signIn){
+   var agree=new Tick{Text="Я принимаю условия пользовательского соглашения",BackColor=paper,TabIndex=1};
+   agree.SetBounds(24,h-109,w-48,40);
+   var accept=Btn("Принять и войти",195,delegate{if(agree.Checked)f.DialogResult=DialogResult.OK;});
+   accept.SetBounds(w-217,h-59,195,39);accept.BackColor=aqua;accept.Enabled=false;accept.TabIndex=2;
+   var exit=Btn("Выйти",128,delegate{f.DialogResult=DialogResult.Cancel;});
+   exit.SetBounds(22,h-59,128,39);exit.BackColor=lav;exit.TabIndex=3;
+   agree.CheckedChanged+=delegate{accept.Enabled=agree.Checked;};
+   f.Controls.AddRange(new Control[]{agree,accept,exit});f.AcceptButton=accept;f.CancelButton=exit;
+  }else{
+   var close=Btn("Закрыть",148,delegate{f.DialogResult=DialogResult.OK;});
+   close.SetBounds(w-170,h-59,148,39);f.Controls.Add(close);
+  }
   f.Shown+=delegate{reader.Focus();reader.Select(0,0);reader.ScrollToCaret();};
   f.Finish();return f;
  }

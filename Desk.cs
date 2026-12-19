@@ -76,6 +76,7 @@ partial class Desk : Form {
    else ShowCommandNotice(null,NoticeKind.Error,"Ошибка DomainDesk",e.Exception.Message);
   };
   while(Login()){
+   if(!ConfirmTerms())return;
    Desk previous=null;
    while(true){
     using(var window=new Desk(false,previous)){

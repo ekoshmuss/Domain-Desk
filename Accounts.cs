@@ -11,6 +11,7 @@ partial class Desk {
  [Flags] enum Grant { Control=1, View=2, Consent=4, Unattended=8, Settings=16, Admin=32, Home=64, DirectoryTab=128, Events=256, Favorites=512, Operators=1024, ConfigTab=2048, CustomTabs=4096, Monitor=8192, Commands=16384, About=32768, Execute=65536, All=131071 }
  class Operator {
   public string Name;
+  public string AcceptedTerms="";
   public Grant Rights;
   public byte[] Salt,Wrapped;
   public bool Admin {get{return (Rights&Grant.Admin)!=0;}}
@@ -60,6 +61,10 @@ partial class Desk {
      foreach(var op in accounts)writer.Write((int)op.Rights);
      writer.Write(domain??"");writer.Write(user??"");writer.Write(secret??"");writer.Write(silent);
      writer.Write(controller??"");writer.Write(workstationDns??"");WriteServers(writer);
+     if(accounts.Any(person=>person.AcceptedTerms!="")){
+      writer.Write("Terms1");
+      foreach(var person in accounts)writer.Write(person.AcceptedTerms);
+     }
     }
     w.Write(ProtectedData.Protect(inner.ToArray(),sessionKey,DataProtectionScope.CurrentUser));
    }
@@ -96,6 +101,10 @@ partial class Desk {
     foreach(var person in users){person.Rights=(Grant)r.ReadInt32();if(person.Admin)person.Rights=Grant.All;}
     domain=r.ReadString();user=r.ReadString();secret=r.ReadString();silent=r.ReadBoolean();
     controller=r.ReadString();workstationDns=r.ReadString();ReadServers(r);
+    if(r.BaseStream.Position<r.BaseStream.Length){
+     if(r.ReadString()!="Terms1")throw new InvalidDataException();
+     foreach(var person in users)person.AcceptedTerms=r.ReadString();
+    }
     accounts=users;current=op;localName=op.Name;sessionKey=key;savedImage=data;
    }
   }
@@ -111,7 +120,10 @@ partial class Desk {
   try{
    if(old==null)accounts.Add(replacement);
    else if(replacement==null)accounts.Remove(old);
-   else accounts[accounts.IndexOf(old)]=replacement;
+   else{
+    replacement.AcceptedTerms=old.AcceptedTerms;
+    accounts[accounts.IndexOf(old)]=replacement;
+   }
    Save(false);
   }catch{accounts=previous;throw;}
  }

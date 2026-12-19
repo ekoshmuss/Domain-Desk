@@ -26,6 +26,54 @@ partial class Desk {
    if(Start!=0||End!=2)throw new Exception("Short filter");
   }
  }
+ public static void TestAgreement(){
+  config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
+  Func<bool> unexpected=delegate{throw new Exception("Unexpected second agreement prompt");};
+  try{
+   Register("owner","test-owner");
+   Unlock(File.ReadAllBytes(config),"owner","test-owner");
+   if(AcceptCurrentTerms(()=>false)||current.AcceptedTerms!="")throw new Exception("Refusal");
+   using(var dialog=AgreementDialog(true)){
+    var box=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<Tick>(dialog.Controls));
+    var accept=(Button)dialog.AcceptButton;
+    if(accept.Enabled||box.Checked||dialog.CancelButton==null)throw new Exception("Default consent");
+    box.Checked=true;
+    if(!accept.Enabled)throw new Exception("Checkbox");
+    box.Checked=false;
+    if(accept.Enabled)throw new Exception("Unchecked");
+   }
+   if(!AcceptCurrentTerms(()=>true))throw new Exception("First acceptance");
+   Unlock(File.ReadAllBytes(config),"owner","test-owner");
+   AcceptCurrentTerms(unexpected);
+   var profile=new Server{Title="Branch",Domain="example.test",Address="dc.example.test",Login="test",Password="test",Dns=""};
+   Commit(new System.Collections.Generic.List<Server>{profile},0);
+   ChangeAccounts(null,NewOperator("reader","test-reader",Grant.Home));
+   Unlock(File.ReadAllBytes(config),"reader","test-reader");
+   if(AcceptCurrentTerms(()=>false))throw new Exception("Consent shared between users");
+   AcceptCurrentTerms(()=>true);
+   RememberLogin("test-reader");
+   if(!ResumeLogin()||servers.Count!=1||servers[0].Name!="Branch")throw new Exception("Resume");
+   AcceptCurrentTerms(unexpected);
+   current.AcceptedTerms=TermsId(Agreement.Text+" changed");Save(false);
+   if(!ResumeLogin()||AcceptCurrentTerms(()=>false))throw new Exception("Changed terms");
+   AcceptCurrentTerms(()=>true);
+   string code=NewCode();ProtectRecovery(current,"test-reader",code);
+   ResetPassword("reader",code,"test-renew");
+   Unlock(File.ReadAllBytes(config),"reader","test-renew");AcceptCurrentTerms(unexpected);
+   Unlock(File.ReadAllBytes(config),"owner","test-owner");AcceptCurrentTerms(unexpected);
+   ChangeAccounts(accounts[1],NewOperator("reader","new-password",Grant.DirectoryTab));
+   Unlock(File.ReadAllBytes(config),"reader","new-password");AcceptCurrentTerms(unexpected);
+   Unlock(File.ReadAllBytes(config),"owner","test-owner");
+   ChangeAccounts(accounts[1],null);
+   ChangeAccounts(null,NewOperator("reader","test-again",Grant.Home));
+   Unlock(File.ReadAllBytes(config),"reader","test-again");
+   if(AcceptCurrentTerms(()=>false))throw new Exception("Deleted account consent reused");
+   File.AppendAllText(config,"changed");
+   try{AcceptCurrentTerms(()=>true);throw new Exception("Stale save succeeded");}catch(IOException){}
+   if(current.AcceptedTerms!="")throw new Exception("Failed save recorded");
+   Console.WriteLine("Per-user agreement, refusal, changed terms, auto-login, profile, reset, recreation and failed save OK");
+  }finally{ForgetLogin();File.Delete(config);}
+ }
  public static void Test(){
   for(int kind=0;kind<4;kind++)using(var list=new ScrollFixture(kind))list.Check();
   using(var strip=new InfoStrip()){
@@ -426,4 +474,9 @@ partial class Desk {
   }finally{File.Delete(config);}
  }
 }
-class Tests{[STAThread]static void Main(){Desk.Test();}}
+class Tests{[STAThread]static void Main(string[] args){
+ try{
+  Desk.TestAgreement();
+  if(args.Length==0||args[0]!="--agreement")Desk.Test();
+ }catch(Exception ex){Console.Error.WriteLine(ex);Environment.ExitCode=1;}
+}}
