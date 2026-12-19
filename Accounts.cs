@@ -201,7 +201,7 @@ partial class Desk {
    list.Open=(r,p)=>list.ActionClick(r,0);
   }
   bar.Add("\uE72C","Обновить",lav,delegate{render();});
-  bar.Changed=render;bar.Search.TextChanged+=delegate{render();};
+  bar.Changed=delegate{list.Start=0;render();};bar.Search.TextChanged+=delegate{bar.Changed();};
   page.Controls.Add(list);page.Controls.Add(bar);tabs.Add(page);bar.Fit();renders[4]=render;render();
  }
 }

@@ -4,30 +4,35 @@ using System.Windows.Forms;
 using System.Security.Cryptography;
 partial class Desk {
  class ScrollFixture:Table{
-  public ScrollFixture():base(new[]{"Имя"},new[]{100}){Devices=true;Width=Px(940);Height=Px(500);}
+  public ScrollFixture(int kind):base(new[]{"Имя"},new[]{100}){Devices=kind==0;DirectoryUsers=kind==1;Accounts=kind==2;Width=Px(940);Height=Px(500);}
   public void Check(){
    for(int i=0;i<100;i++)Items.Add(new ListViewItem("PC"+i));
    EndUpdate();
    OnKeyDown(new KeyEventArgs(Keys.End));
-   if(End!=100||Selected!=99||Start!=100-PageSize)throw new Exception("Scroll end");
+   if(End!=100||Selected!=99||Start!=100-VisibleRows)throw new Exception("Scroll end");
    OnKeyDown(new KeyEventArgs(Keys.Home));
-   for(int i=0;i<PageSize;i++)OnKeyDown(new KeyEventArgs(Keys.Down));
-   if(Start!=1||Selected!=PageSize)throw new Exception("Scroll by row");
+   for(int i=0;i<VisibleRows;i++)OnKeyDown(new KeyEventArgs(Keys.Down));
+   if(Start!=1||Selected!=VisibleRows)throw new Exception("Scroll by row");
    OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,Width-Px(10),Px(59),0));
    OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,Width-Px(10),Height,0));
    OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,Width-Px(10),Height,0));
    if(End!=100)throw new Exception("Scroll thumb");
+   int opened=-1;Open=(r,p)=>opened=r;
+   OnMouseDown(new MouseEventArgs(MouseButtons.Left,2,Px(40),Px(60),0));
+   if(opened!=Start)throw new Exception("Open scrolled row");
+   OnMouseWheel(new MouseEventArgs(MouseButtons.None,0,0,0,120));
+   if(SystemInformation.MouseWheelScrollLines!=0&&End==100)throw new Exception("Wheel");
    Items.RemoveRange(2,98);EndUpdate();
    if(Start!=0||End!=2)throw new Exception("Short filter");
   }
  }
  public static void Test(){
-  using(var list=new ScrollFixture())list.Check();
+  for(int kind=0;kind<4;kind++)using(var list=new ScrollFixture(kind))list.Check();
   using(var strip=new InfoStrip()){
    strip.Set("Ошибка",true);if(!strip.Error)throw new Exception("Error ticker");
    strip.Text="OK";if(strip.Error)throw new Exception("Stale ticker");
   }
-  Console.WriteLine("Continuous device scrolling, draggable thumb, filters and error strip OK");
+  Console.WriteLine("All tables: wheel, keyboard, thumb, double click, filters and error strip OK");
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   try{
    if(DisplayScale(1920,1080,1)!=1.25f||DisplayScale(2560,1440,1)!=1.5f||DisplayScale(1920,1080,1.5f)!=1.5f||DisplayScale(1366,768,1)!=1)throw new Exception("Display scaling");

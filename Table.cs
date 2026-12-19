@@ -6,8 +6,8 @@ using System.Windows.Forms;
 partial class Desk{
  class Table:Control{
   public List<ListViewItem> Items=new List<ListViewItem>();
-  public int Start,Selected=-1,PageSize=10;
-  public int End{get{return Math.Min(Items.Count,Start+PageSize);}}
+  public int Start,Selected=-1,VisibleRows=10;
+  public int End{get{return Math.Min(Items.Count,Start+VisibleRows);}}
   public ListViewItem Pick{get{return Selected>=0&&Selected<Items.Count?Items[Selected]:null;}}
   public string[] Titles;public int[] Weights;
   public string[] Icons=new string[0],Hints=new string[0];
@@ -48,40 +48,38 @@ partial class Desk{
   public Func<string,bool> Starred;
   int hover=-1;
   const int Header=46;
-  int Footer{get{return Devices?32:46;}}
-  int LastStart{get{return Math.Max(0,Items.Count-PageSize);}}
+  int Footer{get{return 32;}}
+  int LastStart{get{return Math.Max(0,Items.Count-VisibleRows);}}
   int TrackHeight{get{return Math.Max(1,Dip(Height)-Header-Footer-17);}}
-  int ThumbHeight{get{return Math.Min(TrackHeight,Math.Max(32,(int)((long)TrackHeight*PageSize/Math.Max(1,Items.Count))));}}
+  int ThumbHeight{get{return Math.Min(TrackHeight,Math.Max(32,(int)((long)TrackHeight*VisibleRows/Math.Max(1,Items.Count))));}}
   int ThumbTop{get{return Header+6+(int)Math.Round((TrackHeight-ThumbHeight)*(double)Start/Math.Max(1,LastStart));}}
   int drag=-1,wheel;
-  bool OnTrack(int x,int y){return Devices&&LastStart>0&&x>=Dip(Width)-21&&y>=Header&&y<Dip(Height)-Footer-5;}
+  bool OnTrack(int x,int y){return LastStart>0&&x>=Dip(Width)-21&&y>=Header&&y<Dip(Height)-Footer-5;}
   void ScrollRows(int offset){
    Start=Math.Max(0,Math.Min(LastStart,offset));hover=-1;
    if(Selected<Start||Selected>=End)Selected=-1;
    Invalidate();
   }
-  int RowHeight{get{return Math.Max(32,(Dip(Height)-Header-Footer-5)/PageSize);}}
+  int RowHeight{get{return Math.Max(32,(Dip(Height)-Header-Footer-5)/VisibleRows);}}
   public Table(string[] titles,int[] weights){
    Titles=titles;Weights=weights;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;Dock=DockStyle.Fill;TabStop=true;
   }
 
   public void BeginUpdate(){Selected=-1;hover=-1;}
-  public void EndUpdate(){if(Devices)Start=Math.Max(0,Math.Min(Start,LastStart));else if(Start>=Items.Count)Start=0;Invalidate();}
+  public void EndUpdate(){ScrollRows(Start);}
   protected override void OnResize(EventArgs e){
-   base.OnResize(e);int size=Math.Max(1,Math.Min(Devices?100:30,(Dip(Height)-Header-Footer-5)/40));
-   if(size!=PageSize){PageSize=size;if(Devices){ScrollRows(Start);return;}Start=Math.Max(0,Selected>=0?Selected/size*size:Start/size*size);}
+   base.OnResize(e);int size=Math.Max(1,Math.Min(100,(Dip(Height)-Header-Footer-5)/40));
+   if(size!=VisibleRows){VisibleRows=size;ScrollRows(Start);}
   }
   int Slot{get{return Dip(Width)<940?29:33;}}
-  int ActionLeft{get{return Dip(Width)-Icons.Length*Slot-(Devices?24:13);}}
+  int ActionLeft{get{return Dip(Width)-Icons.Length*Slot-24;}}
   int At(int y){return y<Header||y>=Dip(Height)-Footer-5?-1:Start+(y-Header)/RowHeight;}
   int IconAt(int x){return x<ActionLeft?-1:(x-ActionLeft)/Slot;}
-  void Step(int page){Start=Math.Max(0,Math.Min(Math.Max(0,Items.Count-1)/PageSize,page))*PageSize;Selected=-1;hover=-1;Invalidate();}
   protected override void OnMouseWheel(MouseEventArgs e){
-   if(!Devices){Step(Start/PageSize-Math.Sign(e.Delta));return;}
    wheel+=e.Delta;
    int lines=SystemInformation.MouseWheelScrollLines;
    int delta=wheel/120;wheel%=120;
-   if(delta!=0)ScrollRows(Start-delta*(lines<0?PageSize:lines));
+   if(delta!=0)ScrollRows(Start-delta*(lines<0?VisibleRows:lines));
   }
   protected override void OnMouseCaptureChanged(EventArgs e){if(!Capture)drag=-1;base.OnMouseCaptureChanged(e);}
   protected override void OnMouseUp(MouseEventArgs e){drag=-1;Capture=false;base.OnMouseUp(e);}
@@ -95,7 +93,7 @@ partial class Desk{
    if(hover!=r){hover=r;Invalidate();}
    int col=IconAt(Dip(e.X));
    bool button=r>=0&&col>=0&&col<Icons.Length;
-   Cursor=button||(Dip(e.Y)<Header&&HeaderAt(Dip(e.X))>=0)||(!Devices&&Dip(e.Y)>Dip(Height)-Footer)?Cursors.Hand:Cursors.Default;
+   Cursor=button||(Dip(e.Y)<Header&&HeaderAt(Dip(e.X))>=0)?Cursors.Hand:Cursors.Default;
   }
   protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){
@@ -112,15 +110,8 @@ partial class Desk{
    if(OnTrack(Dip(e.X),Dip(e.Y))){
     int y=Dip(e.Y);
     if(y>=ThumbTop&&y<ThumbTop+ThumbHeight){drag=y-ThumbTop;Capture=true;}
-    else ScrollRows(Start+(y<ThumbTop?-PageSize:PageSize));
+    else ScrollRows(Start+(y<ThumbTop?-VisibleRows:VisibleRows));
     return;
-   }
-   if(Dip(e.Y)>=Dip(Height)-Footer-5){
-    if(Devices)return;
-    if(Dip(e.X)>=14&&Dip(e.X)<14+Math.Min(7,Pages+2)*32){
-     int key=(Dip(e.X)-14)/32;
-     Step(key==0?Start/PageSize-1:key==Math.Min(6,Pages+1)?Start/PageSize+1:FirstPage+key-1);
-    }return;
    }
    int r=At(Dip(e.Y));if(r<0||r>=End)return;
    Selected=r;Invalidate();
@@ -129,32 +120,25 @@ partial class Desk{
     if(e.Clicks==1&&Allowed(r,col)&&ActionClick!=null)ActionClick(r,col);
    }else if(e.Clicks==2&&Open!=null)Open(r,e.Location);
   }
-  protected override bool IsInputKey(Keys key){return (Devices&&(key==Keys.Home||key==Keys.End||key==Keys.PageUp||key==Keys.PageDown))||key==Keys.Down||key==Keys.Up||base.IsInputKey(key);}
+  protected override bool IsInputKey(Keys key){return key==Keys.Home||key==Keys.End||key==Keys.PageUp||key==Keys.PageDown||key==Keys.Down||key==Keys.Up||base.IsInputKey(key);}
   protected override void OnKeyDown(KeyEventArgs e){
    if(e.KeyCode==Keys.Enter&&Selected>=0&&Open!=null)Open(Selected,new Point(100,Header+(Selected-Start+1)*RowHeight));
-   if(Devices&&Items.Count>0){
+   if(Items.Count>0){
     int target=Selected;
     switch(e.KeyCode){
      case Keys.Home:target=0;break;
      case Keys.End:target=Items.Count-1;break;
      case Keys.Up:target=Selected<0?Start:Selected-1;break;
      case Keys.Down:target=Selected<0?Start:Selected+1;break;
-     case Keys.PageUp:target=(Selected<0?Start:Selected)-PageSize;break;
-     case Keys.PageDown:target=(Selected<0?Start:Selected)+PageSize;break;
+     case Keys.PageUp:target=(Selected<0?Start:Selected)-VisibleRows;break;
+     case Keys.PageDown:target=(Selected<0?Start:Selected)+VisibleRows;break;
      default:return;
     }
     Selected=Math.Max(0,Math.Min(Items.Count-1,target));
-    ScrollRows(Selected<Start?Selected:Selected>=End?Selected-PageSize+1:Start);
+    ScrollRows(Selected<Start?Selected:Selected>=End?Selected-VisibleRows+1:Start);
     e.Handled=true;return;
    }
-   if(e.KeyCode==Keys.PageDown||e.KeyCode==Keys.PageUp)Step(Start/PageSize+(e.KeyCode==Keys.PageUp?-1:1));
-   if(Items.Count>0&&(e.KeyCode==Keys.Down||e.KeyCode==Keys.Up)){
-    Selected=Selected<0?Start:Math.Max(0,Math.Min(Items.Count-1,Selected+(e.KeyCode==Keys.Down?1:-1)));
-    Start=Selected/PageSize*PageSize;Invalidate();
-   }
   }
-  int Pages{get{return Math.Max(1,(Items.Count+PageSize-1)/PageSize);}}
-  int FirstPage{get{return Math.Max(0,Math.Min(Pages-5,Start/PageSize-2));}}
   static void DrawAction(Graphics g,string icon,int x,int y,int size,Color color){
    Box(g,color,x,y,size,size,8);
    float cx=x+size/2f,cy=y+size/2f;
@@ -248,23 +232,12 @@ partial class Desk{
    }
    if(Items.Count==0)Txt(g,Collecting?"Проверяем состояние компьютеров…":"Нет записей",normal,ink,0,Header,w,h-Header-Footer,true);
    Box(g,pale,0,h-Footer,w,Footer,18);Box(g,pale,0,h-Footer,w,22,0);
-   if(Devices){
-    if(LastStart>0){
-     Box(g,pale,w-13,Header+6,8,TrackHeight,4);
-     Box(g,drag>=0?blue:lav,w-13,ThumbTop,8,ThumbHeight,4);
-    }
-    Txt(g,Items.Count==0?"Нет устройств":"Показано   "+(Start+1)+"–"+End+"   из   "+Items.Count,mini,ink,18,h-Footer,w-36,Footer);
-    return;
+   if(LastStart>0){
+    Box(g,pale,w-13,Header+6,8,TrackHeight,4);
+    Box(g,drag>=0?blue:lav,w-13,ThumbTop,8,ThumbHeight,4);
    }
-   int last=Math.Min(6,Pages+1);
-   for(int j=0;j<=last;j++){
-    int p=FirstPage+j-1;
-    if(j>0&&j<last&&p>=Pages)continue;
-    bool selected=j>0&&j<last&&p==Start/PageSize;
-    Box(g,selected?lav:Color.White,14+j*32,h-36,28,26,7);
-    Txt(g,j==0?"‹":j==last?"›":(p+1).ToString(),strong,selected?Color.White:ink,14+j*32,h-36,28,26,true);
-   }
-   Txt(g,"Страница   "+(Start/PageSize+1)+"  из  "+Pages+"        •        Всего   "+Items.Count,normal,ink,w-275,h-Footer,263,Footer,true);
+   string range=Items.Count==0?"Всего   0":"Показано   "+(Start+1)+"–"+End+"   из   "+Items.Count;
+   Txt(g,range,mini,ink,18,h-Footer,w-36,Footer);
   }
  }
  class FindBox:Panel{
