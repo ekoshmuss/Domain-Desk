@@ -33,6 +33,10 @@ partial class Desk {
    strip.Text="OK";if(strip.Error)throw new Exception("Stale ticker");
   }
   Console.WriteLine("All tables: wheel, keyboard, thumb, double click, filters and error strip OK");
+  using(var terms=AgreementDialog()){
+   var reader=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<DialogCard>(terms.Controls)).Controls[0] as RichTextBox;
+   if(reader==null||!reader.ReadOnly||reader.Text!=Agreement.Text||terms.CancelButton==null)throw new Exception("About agreement");
+  }
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   try{
    if(DisplayScale(1920,1080,1)!=1.25f||DisplayScale(2560,1440,1)!=1.5f||DisplayScale(1920,1080,1.5f)!=1.5f||DisplayScale(1366,768,1)!=1)throw new Exception("Display scaling");

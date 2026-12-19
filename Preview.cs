@@ -28,7 +28,7 @@ partial class Desk{
     using(var bmp=new Bitmap(menu.Width,menu.Height)){menu.DrawToBitmap(bmp,menu.ClientRectangle);bmp.Save(network?"preview-filter.png":"preview-servers.png");}
     menu.Close();
    }
-   foreach(Form modal in new Form[]{f.OperatorDialog(accounts[1]),f.OperatorDialog(null),Offer("1.6.0"),f.WakeDialog("demo","00-11-22-33-44-55",true),f.NetworkDialog("demo",new System.Collections.Generic.List<Nic>{new Nic{Name="Ethernet",IP="192.0.2.10",Mask="255.255.255.0",Gateway="192.0.2.1",Mac="00-11-22-33-44-55"}})})using(modal){
+   foreach(Form modal in new Form[]{f.OperatorDialog(accounts[1]),f.OperatorDialog(null),Offer("1.6.0"),AgreementDialog(),f.WakeDialog("demo","00-11-22-33-44-55",true),f.NetworkDialog("demo",new System.Collections.Generic.List<Nic>{new Nic{Name="Ethernet",IP="192.0.2.10",Mask="255.255.255.0",Gateway="192.0.2.1",Mac="00-11-22-33-44-55"}})})using(modal){
     modal.StartPosition=FormStartPosition.Manual;modal.Location=f.Location;modal.Opacity=0;modal.Show();modal.PerformLayout();
     using(var bmp=new Bitmap(modal.Width,modal.Height)){modal.DrawToBitmap(bmp,modal.ClientRectangle);bmp.Save("preview-"+modal.Text+".png");}
    }

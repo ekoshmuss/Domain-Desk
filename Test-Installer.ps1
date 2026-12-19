@@ -24,8 +24,11 @@ partial class Setup{
    next.PerformClick();
    var agree=(CheckBox)element("agree");
    if(next.Enabled||!agree.Visible||element("agreement").Bottom>agree.Top||agree.Bottom>element("hint").Top||element("hint").Bottom>element("navigation").Top)throw new Exception("Agreement overlap");
-   element("terms").Text+=new string('x',2500);
+   var reader=(RichTextBox)element("terms");
+   if(!reader.ReadOnly||reader.Text!=Agreement.Text||reader.ShortcutsEnabled==false)throw new Exception("Installer text");
+   reader.Select(reader.TextLength,0);reader.ScrollToCaret();
    Application.DoEvents();
+   if(reader.GetPositionFromCharIndex(reader.TextLength-1).Y>=reader.ClientSize.Height)throw new Exception("Last paragraph hidden");
    agree.Checked=true;
    if(!next.Visible||!next.Enabled||!next.Parent.ClientRectangle.Contains(next.Bounds))throw new Exception("Agreement next");
    next.PerformClick();
@@ -50,7 +53,7 @@ partial class Setup{
  $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
  $src=(Get-Content "$test\Setup.cs" -Raw).Replace('static int Main(string[] args)','static int Unused(string[] args)')
  Set-Content "$test\Setup.cs" $src
- & $csc /nologo /out:"$test\Test.exe" /resource:DomainDesk.exe,DomainDesk.exe /r:Microsoft.CSharp.dll "$test\Setup.cs" "$test\Wizard.cs" "$test\Entry.cs" Upgrade.cs Version.cs
+ & $csc /nologo /out:"$test\Test.exe" /resource:DomainDesk.exe,DomainDesk.exe /r:Microsoft.CSharp.dll "$test\Setup.cs" "$test\Wizard.cs" "$test\Entry.cs" Upgrade.cs Agreement.cs Version.cs
  if($LASTEXITCODE){throw 'Compile'}
  & "$test\Test.exe"
  if($LASTEXITCODE){throw 'Test'}

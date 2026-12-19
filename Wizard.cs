@@ -45,7 +45,7 @@ partial class Setup {
   readonly string[] steps={"Приветствие","Соглашение","Ярлыки","Завершение"};
   readonly Label title=new Label(),body=new Label(),hint=new Label();
   readonly Panel agreement=new Panel{AutoScroll=true,BackColor=Color.White};
-  readonly Label terms=new Label{AutoSize=true,MaximumSize=new Size(416,0),Left=12,Top=10,UseMnemonic=false};
+  readonly RichTextBox terms=Agreement.Reader(text,ink,purple);
   readonly Panel navigation=new Panel();
   readonly CheckBox agree=new CheckBox(),start=new CheckBox(),desktop=new CheckBox(),launch=new CheckBox();
   readonly Button next=new StepButton(),back=new StepButton(),cancel=new StepButton();
@@ -89,6 +89,7 @@ partial class Setup {
    hint.SetBounds(250,301,460,74);hint.ForeColor=purple;
    foreach(var item in new[]{title,body,hint}){item.UseMnemonic=false;Controls.Add(item);}
    agreement.SetBounds(250,98,462,193);
+   agreement.Padding=new Padding(12,10,6,10);terms.Dock=DockStyle.Fill;
    agreement.Controls.Add(terms);Controls.Add(agreement);
    navigation.SetBounds(238,378,492,80);Controls.Add(navigation);
    agree.Text="Я принимаю условия пользовательского соглашения";
@@ -132,7 +133,7 @@ partial class Setup {
     body.Text="Версия "+BuildInfo.Version+"    •    Год выпуска "+releaseYear+"\r\n\r\nМастер установит DomainDesk для текущего пользователя Windows. Вы сможете управлять компьютерами домена, проверять их состояние и подключаться по RDP.";
     hint.Text="Перед установкой закройте DomainDesk. Существующие настройки и учётные записи сохранятся.";
    }else if(step==1){
-    terms.Text="DomainDesk создан для личного использования. Приложение помогает системному администратору следить за состоянием компьютеров сотрудников, поддерживать их стабильную работу и дистанционно устранять неполадки в локальной сети.\r\n\r\nИспользуйте приложение только с разрешения владельца системы и в пределах своих полномочий. Устанавливая DomainDesk, вы берёте на себя ответственность за свои действия и их последствия.";
+    terms.Select(0,0);terms.ScrollToCaret();
     agreement.AutoScrollPosition=Point.Empty;UpdateAgreement();
    }else if(step==2){
     body.Text="Выберите, откуда будет удобно запускать DomainDesk. Можно отметить оба варианта.";

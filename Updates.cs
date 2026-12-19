@@ -120,6 +120,18 @@ partial class Desk {
   var ok=Btn("Обновить",176,delegate{f.DialogResult=DialogResult.OK;});
   ok.BackColor=aqua;f.Actions(ok);f.Finish();return f;
  }
+ static Form AgreementDialog(){
+  var screen=Screen.FromPoint(Cursor.Position).WorkingArea;
+  int w=Math.Min(710,Dip(screen.Width)-32),h=Math.Min(620,Dip(screen.Height)-40);
+  var f=new Popup(Agreement.Title,"\uE8A5",w,h);
+  var body=new DialogCard{Left=22,Top=74,Width=w-44,Height=h-150,Padding=new Padding(17,14,9,14)};
+  var reader=Agreement.Reader(normal,ink,blue);reader.Dock=DockStyle.Fill;
+  body.Controls.Add(reader);f.Controls.Add(body);
+  var close=Btn("Закрыть",148,delegate{f.DialogResult=DialogResult.OK;});
+  close.SetBounds(w-170,h-59,148,39);f.Controls.Add(close);
+  f.Shown+=delegate{reader.Focus();reader.Select(0,0);reader.ScrollToCaret();};
+  f.Finish();return f;
+ }
  void AboutPage(){
   var page=new Sheet("О приложении"){Tag=8,BackColor=paper};
   tabs.Add(page);
@@ -131,7 +143,9 @@ partial class Desk {
   var msg=new Label{Text="",Font=normal,Left=30,Top=210,ForeColor=ink,Width=626,Height=70};
   var check=Btn("Проверить обновление",240,delegate{});
   check.Location=new Point(30,147);check.BackColor=aqua;
-  card.Controls.AddRange(new Control[]{check,msg});
+  var terms=Btn(Agreement.Title,319,delegate{using(var dialog=AgreementDialog())dialog.ShowDialog(this);});
+  terms.Location=new Point(286,147);
+  card.Controls.AddRange(new Control[]{check,terms,msg});
   foreach(Control child in page.Controls)LayoutScale(child);
   var find=new FindBox{Left=Px(245),Top=Px(24)};
   page.Controls.Add(find);
