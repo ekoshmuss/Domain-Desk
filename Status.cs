@@ -140,6 +140,56 @@ partial class Desk {
  static string[] ScanHosts(IEnumerable<string[]> rows,HashSet<string> favorites,bool onlyFavorites){
   return rows.Select(r=>r[1]).Where(h=>!onlyFavorites||favorites.Contains(h)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
  }
+ bool loginScanPending=true,loginNetwork;
+ async Task ScanOnLogin(){
+  if(!loginScanPending||IsDisposed||!catalogReady||active<0)return;
+  loginScanPending=false;
+  var hosts=new Queue<string>(ScanHosts(machines,fav,false));
+  if(hosts.Count==0)return;
+  int stamp=generation;
+  Func<bool> valid=()=>!IsDisposed&&generation==stamp;
+  var onlineHosts=new Queue<string>();
+  loginNetwork=true;
+  try{
+   Func<Task> network=async delegate{
+    while(valid()&&hosts.Count!=0){
+     string host=hosts.Dequeue();DateTime when;
+     DateTime? sleep=sleepEvents.TryGetValue(host,out when)?(DateTime?)when:null;
+     var info=await readNetwork(host,workstationDns,sleep);
+     if(!valid())return;
+     if(info.Network=="В сети"&&machineLists.Count!=0)onlineHosts.Enqueue(host);
+     ApplyState(host,info);
+     if(monitoring!=null&&tabs.SelectedTab==monitoring){
+      var today=Today();if(today!=null)today.Sample(info.Network);
+      if(hosts.Count%10==0)UpdateSummary();
+     }
+    }
+   };
+   await Task.WhenAll(Enumerable.Range(0,4).Select(i=>network()));
+   if(!valid())return;
+   loginNetwork=false;
+   UpdateSummary();
+   RepaintDeviceList();
+   Func<Task> sessions=async delegate{
+    while(valid()&&onlineHosts.Count!=0){
+     string host=onlineHosts.Dequeue();MachineInfo info;
+     if(!stateCache.TryGetValue(host,out info)||info.Network!="В сети")continue;
+     await ReadHostSession(host,info,valid);
+    }
+   };
+   await Task.WhenAll(Enumerable.Range(0,3).Select(i=>sessions()));
+   if(valid())RepaintDeviceList();
+  }catch(Exception ex){
+   if(valid())Failure("Проверка устройств",ex.Message);
+  }finally{if(valid())loginNetwork=false;}
+ }
+ void RepaintDeviceList(){
+  var table=machineLists.FirstOrDefault(t=>t.Parent==tabs.SelectedTab);
+  if(table==null)return;
+  var selected=table.Pick==null?null:table.Pick.Tag;
+  RenderCurrent();
+  if(selected!=null)table.Selected=table.Items.FindIndex(i=>ReferenceEquals(i.Tag,selected));
+ }
  async Task ScanMachines(Sheet page,bool dashboard){
   if(scanning||!catalogReady||active<0||page==null||page!=tabs.SelectedTab||!tabs.Enabled||IsDisposed)return;
   if(dashboard?page!=monitoring:!machineLists.Any(t=>t.Parent==page))return;
@@ -153,11 +203,8 @@ partial class Desk {
    if(!ScanCurrent(id,page))return;
    if(dashboard)UpdateSummary();
    else{
-    var table=machineLists.FirstOrDefault(t=>t.Parent==page);
-    var selected=table==null||table.Pick==null?null:table.Pick.Tag;
     scanning=false;
-    RenderCurrent();
-    if(selected!=null)table.Selected=table.Items.FindIndex(i=>ReferenceEquals(i.Tag,selected));
+    RepaintDeviceList();
     status.Text="Сеть и сеансы обновлены   •   "+DateTime.Now.ToString("HH:mm:ss");
    }
   }catch(Exception ex){
@@ -179,20 +226,23 @@ partial class Desk {
     continue;
    }
    if(result.Network!="В сети"){ApplyState(host,result);continue;}
-   var profile=servers[active];
-   if(!await wtsSlots.WaitAsync(8000)){
-    if(!ScanCurrent(id,page))return;
-    result.Session="Тайм-аут WTS";ApplyState(host,result);continue;
-   }
-   if(!ScanCurrent(id,page)){wtsSlots.Release();return;}
-   var check=SessionRequest(result.SessionTarget,profile);
-   if(await Task.WhenAny(check,Task.Delay(8000))==check){
-    var response=await check;
-    if(response.Item2!=null)result.Session=SessionError(response.Item2);
-    else result.SetSession(response.Item1);
-   }else result.Session="Тайм-аут WTS";
-   if(!ScanCurrent(id,page))return;
    ApplyState(host,result);
+   await ReadHostSession(host,result,()=>ScanCurrent(id,page));
   }
+ }
+ async Task ReadHostSession(string host,MachineInfo info,Func<bool> valid){
+  var profile=servers[active];
+  Tuple<SessionInfo,Exception> response=null;
+  if(await wtsSlots.WaitAsync(8000)){
+   if(!valid()){wtsSlots.Release();return;}
+   var check=SessionRequest(info.SessionTarget,profile);
+   if(await Task.WhenAny(check,Task.Delay(8000))==check)response=await check;
+  }
+  MachineInfo latest;
+  if(!valid()||!stateCache.TryGetValue(host,out latest)||latest.Network!="В сети"||latest.Address!=info.Address)return;
+  if(response==null)latest.Session="Тайм-аут WTS";
+  else if(response.Item2!=null)latest.Session=SessionError(response.Item2);
+  else latest.SetSession(response.Item1);
+  ApplyState(host,latest);
  }
 }

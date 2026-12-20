@@ -36,6 +36,7 @@ partial class Desk {
   if(previous!=null){
    foreach(var pair in previous.daily)daily[pair.Key]=pair.Value;
    machines=previous.machines;people=previous.people;catalogReady=previous.catalogReady;peopleReady=previous.peopleReady;
+   loginScanPending=previous.loginScanPending;
    stateCache=previous.stateCache;sleepEvents=previous.sleepEvents;
    status.Set(previous.status.Text,previous.status.Error);Health(previous.online);
    compact=previous.compact;expanded=previous.expanded;
@@ -67,7 +68,7 @@ partial class Desk {
   if(!preview)Shown+=async delegate{if(!catalogReady)await RefreshAD();else RenderCurrent();};
  }
  async Task RefreshAD(bool manual=false){
-  StopScan();
+  StopScan();loginNetwork=false;
   peopleReady=false;RefreshUserMetrics();
   if(String.IsNullOrEmpty(domain)){status.Text=EditSettings?"Домен не настроен. Откройте «Настройки».":"Домен не настроен. Обратитесь к администратору.";if(EditSettings)tabs.SelectedTab=tabs.TabPages.Find(t=>(int)t.Tag==5);return;}
   generation++;catalogReady=false;sleepEvents.Clear();Health(null);tabs.Enabled=false;status.Text="Чтение Active Directory…";endpoint=null;
@@ -81,8 +82,10 @@ partial class Desk {
    if(computers)sleepEvents=await Task.Run(()=>ReadPowerEvents());
    if(ShowTab(Grant.DirectoryTab)){people=await Task.Run(()=>DirectoryRows(true));peopleReady=true;}
    status.Text="Компьютеров    "+machines.Count+"      Пользователей    "+people.Count+"      •      "+(!ViewAvailable?"Просмотр недоступен":WithoutConsent?(WithConsent?"Два режима просмотра":"Просмотр без запроса"):"Просмотр с согласием");
-  }catch(Exception e){Health(endpoint!=null);Failure("Ошибка Active Directory",servers[active].Label+" • "+e.Message);return;}
+  }catch(Exception e){Health(endpoint!=null);Failure("Ошибка Active Directory",servers[active].Label+" • "+e.Message);}
   finally{tabs.Enabled=true;if(!IsDisposed)RenderCurrent();}
+  if(IsDisposed||!catalogReady)return;
+  if(loginScanPending){await ScanOnLogin();return;}
   if(manual&&!IsDisposed&&machineLists.Any(t=>t.Parent==tabs.SelectedTab))
    await ScanMachines(tabs.SelectedTab,false);
  }
@@ -105,7 +108,7 @@ partial class Desk {
    if(index==3)rows=machines.Where(r=>fav.Contains(r[1]));
    if(devices&&bar.Mode>0)rows=rows.Where(r=>(r[5]=="Компьютер")==(bar.Mode==1));
    if(index==0){
-    list.Collecting=scanning&&list.NeedsStates&&machines.Any(r=>!stateCache.ContainsKey(r[1]));
+    list.Collecting=(scanning||loginNetwork)&&list.NeedsStates&&machines.Any(r=>!stateCache.ContainsKey(r[1]));
     if(list.NetworkFilter!="")rows=rows.Where(r=>MatchNetwork(r[1],list.NetworkFilter));
     if(list.IpOrder!=0)rows=OrderByIP(rows,list.IpOrder);
    }

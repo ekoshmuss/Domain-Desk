@@ -62,6 +62,25 @@ partial class Desk {
    app.ScanMachines(app.managementPage,false).GetAwaiter().GetResult();
    if(network!=8||sessions!=3||app.scanning)throw new Exception("Stopped refresh");
    Console.WriteLine("Dashboard only, manual WTS, cache, filters, favorites, navigation cancellation OK");
+   network=sessions=0;
+   app.stateCache.Clear();
+   app.machines.Add(MachineRow("C","c.example.test","515"));
+   app.machines.Add(MachineRow("A","A.example.test","515"));
+   app.readNetwork=(host,dns,sleep)=>{
+    network++;
+    app.tabs.SelectedTab=app.managementPage;
+    return Task.FromResult(new MachineInfo{Network=host.StartsWith("c")?"Нет ответа":"В сети",SessionTarget=host,Address="192.0.2.12"});
+   };
+   app.tabs.SelectedTab=app.tabs.TabPages.Find(p=>(int)p.Tag==3);
+   app.ScanOnLogin().GetAwaiter().GetResult();
+   app.tabs.SelectedTab=app.monitoring;
+   app.ScanOnLogin().GetAwaiter().GetResult();
+   if(network!=3||sessions!=2||app.loginNetwork||app.loginScanPending||app.stateCache["b.example.test"].Logins!="demo")
+    throw new Exception("Login scope, repeated login scan or tab switch");
+   app.tabs.SelectedTab=app.managementPage;
+   app.ScanMachines(app.managementPage,false).GetAwaiter().GetResult();
+   if(network!=6||sessions!=4)throw new Exception("Manual scan after login");
+   Console.WriteLine("One login pass across tabs, host deduplication, offline handling and manual refresh OK");
   }
  }
  public static void TestAgreement(){

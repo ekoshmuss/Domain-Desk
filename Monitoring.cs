@@ -210,7 +210,7 @@ partial class Desk {
    if(!force&&(DateTime.Now-pair.Value.Data.Time).TotalSeconds<15)continue;
    if(loading.Add(pair.Key))RefreshTile(pair.Key,pair.Value,force);
   }
-  if(scanning||!catalogReady)return;
+  if(scanning||!catalogReady||loginScanPending||loginNetwork)return;
   if(tick&&!String.IsNullOrEmpty(endpoint)){
    int id=scanId;
    scanning=true;
