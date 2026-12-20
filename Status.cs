@@ -16,8 +16,6 @@ partial class Desk {
  class MachineInfo {
   public string Address="—",Network="Неизвестно",Session="Неизвестно",Detail="";
   public string SessionTarget="",Logins="";
-  public bool NeedsSession;
-  public DateTime Time=DateTime.UtcNow;
   public void SetSession(SessionInfo sessions){
    Session=sessions.Summary;Logins=String.Join(" ",sessions.Active.Values);
   }
@@ -73,7 +71,7 @@ partial class Desk {
    info.Address=ip.ToString();info.SessionTarget=target;
    using(var ping=new Ping()){
     var result=ping.Send(ip,950);
-    if(result.Status==IPStatus.Success){info.Network="В сети";info.Session="Проверка…";info.Detail="Ответ ICMP за "+result.RoundtripTime+" мс.";
+    if(result.Status==IPStatus.Success){info.Network="В сети";info.Session="Не проверен";info.Detail="Ответ ICMP за "+result.RoundtripTime+" мс.";
      if(ip.Equals(result.Address))LearnOnline(host,ip,info);}
     else if(result.Status==IPStatus.DestinationHostUnreachable||result.Status==IPStatus.DestinationNetworkUnreachable){
      NoReply(info,sleep);info.Network="Не в сети";
@@ -88,14 +86,13 @@ partial class Desk {
  }
  void PaintRow(ListViewItem item,string[] row){
   MachineInfo info;
-  if(!stateCache.TryGetValue(row[1],out info)){item.SubItems[3].Text="Неизвестно";return;}
+  if(!stateCache.TryGetValue(row[1],out info)){item.SubItems[2].Text="—";item.SubItems[3].Text="Неизвестно";item.SubItems[4].Text="Не проверен";return;}
   item.UseItemStyleForSubItems=false;
   item.SubItems[2].Text=info.Address;item.SubItems[3].Text=info.Network;item.SubItems[4].Text=info.Session;
   item.SubItems[3].ForeColor=info.Network=="В сети"?Color.SeaGreen:info.Network=="Не в сети"?Color.Firebrick:Color.DarkGoldenrod;
   item.SubItems[4].Tag=info.Logins.Length>0;
  }
  Table homeTable;
- bool homeDirty;
  int NetworkIndex(string host){
   MachineInfo info;
   int index=stateCache.TryGetValue(host,out info)?Array.IndexOf(networkNames,info.Network):-1;
@@ -112,8 +109,6 @@ partial class Desk {
   return (order>0?keyed.ThenBy(x=>x.Address,StringComparer.Ordinal):keyed.ThenByDescending(x=>x.Address,StringComparer.Ordinal)).Select(x=>x.Row);
  }
  void ApplyState(string host,MachineInfo info){
-  MachineInfo before;
-  if(homeTable!=null&&homeTable.NeedsStates&&(!stateCache.TryGetValue(host,out before)||before.Address!=info.Address||before.Network!=info.Network))homeDirty=true;
   stateCache[host]=info;
   foreach(var list in machineLists){
    if(!list.Visible)continue;
@@ -123,89 +118,81 @@ partial class Desk {
    }
   }
  }
- readonly HashSet<string> pending=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
  static readonly System.Threading.SemaphoreSlim wtsSlots=new System.Threading.SemaphoreSlim(3);
- async Task UpdateState(string host,int stamp,bool background){
-  string dns=workstationDns;DateTime when;
-  DateTime? sleep=sleepEvents.TryGetValue(host,out when)?(DateTime?)when:null;
+ Func<string,string,DateTime?,Task<MachineInfo>> readNetwork=(host,dns,sleep)=>Task.Run(()=>NetworkState(host,dns,sleep));
+ Func<string,Server,Task<SessionInfo>> readSession=(target,profile)=>Task.Run(()=>ProfileSessions(target,profile,true));
+ async Task<Tuple<SessionInfo,Exception>> SessionRequest(string target,Server profile){
+  try{return Tuple.Create(await readSession(target,profile).ConfigureAwait(false),(Exception)null);}
+  catch(Exception ex){return Tuple.Create((SessionInfo)null,ex);}
+  finally{wtsSlots.Release();}
+ }
+ int scanId;
+ bool scanning;
+ void StopScan(){scanId++;scanning=false;}
+ bool ScanCurrent(int id,Sheet page){
+  return !IsDisposed&&id==scanId&&tabs.Enabled&&tabs.SelectedTab==page;
+ }
+ static void KeepLastSession(MachineInfo result,MachineInfo previous){
+  if(previous!=null&&previous.Network=="В сети"&&result.Network=="В сети"&&previous.Address==result.Address){
+   result.Session=previous.Session;result.Logins=previous.Logins;
+  }
+ }
+ static string[] ScanHosts(IEnumerable<string[]> rows,HashSet<string> favorites,bool onlyFavorites){
+  return rows.Select(r=>r[1]).Where(h=>!onlyFavorites||favorites.Contains(h)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+ }
+ async Task ScanMachines(Sheet page,bool dashboard){
+  if(scanning||!catalogReady||active<0||page==null||page!=tabs.SelectedTab||!tabs.Enabled||IsDisposed)return;
+  if(dashboard?page!=monitoring:!machineLists.Any(t=>t.Parent==page))return;
+  var queue=new Queue<string>(ScanHosts(machines,fav,(int)page.Tag==3));
+  if(queue.Count==0)return;
+  int id=++scanId;
+  scanning=true;
   try{
-   MachineInfo result;
-   if(!background&&stateCache.TryGetValue(host,out result)&&result.NeedsSession&&(DateTime.UtcNow-result.Time).TotalSeconds<60)
-    result.NeedsSession=false;
-   else result=await Task.Run(()=>NetworkState(host,dns,sleep));
-   if(IsDisposed||stamp!=generation||!tabs.Enabled)return;
-   if(background&&monitoring!=null&&tabs.SelectedTab==monitoring){
+   if(!dashboard)status.Text="Проверка сети и сеансов…";
+   await Task.WhenAll(Enumerable.Range(0,dashboard?4:3).Select(i=>ScanWorker(queue,id,page,dashboard)));
+   if(!ScanCurrent(id,page))return;
+   if(dashboard)UpdateSummary();
+   else{
+    var table=machineLists.FirstOrDefault(t=>t.Parent==page);
+    var selected=table==null||table.Pick==null?null:table.Pick.Tag;
+    scanning=false;
+    RenderCurrent();
+    if(selected!=null)table.Selected=table.Items.FindIndex(i=>ReferenceEquals(i.Tag,selected));
+    status.Text="Сеть и сеансы обновлены   •   "+DateTime.Now.ToString("HH:mm:ss");
+   }
+  }catch(Exception ex){
+   if(ScanCurrent(id,page))Failure("Проверка устройств",ex.Message);
+  }finally{if(id==scanId)scanning=false;}
+ }
+ async Task ScanWorker(Queue<string> queue,int id,Sheet page,bool dashboard){
+  while(queue.Count>0&&ScanCurrent(id,page)){
+   string host=queue.Dequeue(),dns=workstationDns;DateTime when;
+   DateTime? sleep=sleepEvents.TryGetValue(host,out when)?(DateTime?)when:null;
+   var result=await readNetwork(host,dns,sleep);
+   if(!ScanCurrent(id,page))return;
+   if(dashboard){
+    MachineInfo previous;stateCache.TryGetValue(host,out previous);
+    KeepLastSession(result,previous);
     var today=Today();if(today!=null)today.Sample(result.Network);
-   }
-   result.NeedsSession=background&&result.Network=="В сети";
-   ApplyState(host,result);
-   if(background||result.Network!="В сети")return;
-   if(active<0||active>=servers.Count)return;
-   var profile=servers[active];
-   string target=result.SessionTarget;
-   if(wtsSlots.Wait(0)){
-    var check=Task.Run(()=>{
-     try{return Tuple.Create(ProfileSessions(target,profile,true),(Exception)null);}
-     catch(Exception e){return Tuple.Create((SessionInfo)null,e);}
-     finally{wtsSlots.Release();}
-    });
-    if(await Task.WhenAny(check,Task.Delay(8000))==check){
-     var response=await check;
-     if(response.Item2!=null)result.Session=SessionError(response.Item2);
-     else result.SetSession(response.Item1);
-    }else result.Session="Тайм-аут WTS";
-   }else{
-    result.Session="Ожидание WTS";
-    result.Time=DateTime.UtcNow.AddSeconds(-55);
-   }
-   MachineInfo currentInfo;
-   if(!IsDisposed&&stamp==generation&&stateCache.TryGetValue(host,out currentInfo)&&ReferenceEquals(currentInfo,result)){
     ApplyState(host,result);
+    if(queue.Count%10==0)UpdateSummary();
+    continue;
    }
-  }finally{pending.Remove(host);}
- }
- void StartStatus(){
-  var timer=new Timer{Interval=450};
-  timer.Tick+=delegate{
-   if(!tabs.Enabled||IsDisposed)return;
-   var list=machineLists.FirstOrDefault(x=>x.Visible);
-   bool dashboard=monitoring!=null&&tabs.SelectedTab==monitoring&&catalogReady;
-   if(list==null&&!dashboard)return;
-   if(dashboard||(list==homeTable&&list.NeedsStates)){
-    if(!dashboard&&homeDirty){
-     var selected=list.Pick==null?null:list.Pick.Tag;
-     renders[0]();
-     if(selected!=null)list.Selected=list.Items.FindIndex(i=>ReferenceEquals(i.Tag,selected));
-    }
-    // Filtered rows can remain hidden until their status is known.
-    foreach(var device in machines){
-     if(backgroundPending>=4)break;
-     var host=device[1];MachineInfo info;
-     if(stateCache.TryGetValue(host,out info)&&(DateTime.UtcNow-info.Time).TotalSeconds<60)continue;
-     if(!pending.Add(host))continue;
-     RunStatus(host,generation,true);
-    }
+   if(result.Network!="В сети"){ApplyState(host,result);continue;}
+   var profile=servers[active];
+   if(!await wtsSlots.WaitAsync(8000)){
+    if(!ScanCurrent(id,page))return;
+    result.Session="Тайм-аут WTS";ApplyState(host,result);continue;
    }
-   if(dashboard){UpdateSummary();return;}
-   int first=list.Start;
-   for(int i=first;i<list.End;i++){
-    var item=list.Items[i];
-    var row=(string[])item.Tag;
-    string host=row[1];MachineInfo cached;
-    if(stateCache.TryGetValue(host,out cached)){
-     if(item.SubItems[2].Text!=cached.Address||item.SubItems[4].Text!=cached.Session){PaintRow(item,row);list.Invalidate();}
-     if(!cached.NeedsSession&&(DateTime.UtcNow-cached.Time).TotalSeconds<60)continue;
-    }
-    if(pending.Count-backgroundPending>=3||!pending.Add(host))continue;
-    RunStatus(host,generation);
-   }
-  };
-  timer.Start();Disposed+=delegate{timer.Dispose();};
- }
- int backgroundPending;
- async void RunStatus(string host,int stamp,bool background=false){
-  if(background)backgroundPending++;
-  try{await UpdateState(host,stamp,background);}
-  finally{if(background)backgroundPending--;}
+   if(!ScanCurrent(id,page)){wtsSlots.Release();return;}
+   var check=SessionRequest(result.SessionTarget,profile);
+   if(await Task.WhenAny(check,Task.Delay(8000))==check){
+    var response=await check;
+    if(response.Item2!=null)result.Session=SessionError(response.Item2);
+    else result.SetSession(response.Item1);
+   }else result.Session="Тайм-аут WTS";
+   if(!ScanCurrent(id,page))return;
+   ApplyState(host,result);
+  }
  }
 }

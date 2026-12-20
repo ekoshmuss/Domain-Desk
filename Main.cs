@@ -21,8 +21,7 @@ partial class Desk {
   Font=normal;Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Shell();
-  poll.Tick+=async delegate{await MonitorServer();};
-  FormClosed+=delegate{poll.Dispose();if(toast!=null&&!toast.IsDisposed)toast.Close();};
+  FormClosed+=delegate{StopScan();if(toast!=null&&!toast.IsDisposed)toast.Close();};
   if(ShowTab(Grant.Favorites)&&File.Exists(stars))fav.UnionWith(File.ReadAllLines(stars));
   if(ShowTab(Grant.Monitor))OpenDashboard(preview);
   if(ShowTab(Grant.Favorites))Page("Избранное",3);
@@ -54,7 +53,10 @@ partial class Desk {
  }
  void FinishLayout(bool preview){
   if(ShowTab(Grant.About))AboutPage();
-  tabs.SelectedIndexChanged+=delegate{RenderCurrent();};
+  tabs.SelectedIndexChanged+=delegate{
+   if(scanning&&tabs.SelectedTab!=monitoring)status.Text="Показаны последние полученные данные.";
+   StopScan();RenderCurrent();
+  };
   if(tabs.TabCount==0){
    tabs.Visible=false;
    tabs.Parent.Controls.Add(new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,Text="Нет доступных вкладок. Обратитесь к администратору."});
@@ -62,23 +64,27 @@ partial class Desk {
   }
   RenderCurrent();
 
-  if(!preview&&(machineLists.Count>0||monitoring!=null))StartStatus();
-  if(!preview)Shown+=async delegate{poll.Start();if(!catalogReady)await RefreshAD();};
+  if(!preview)Shown+=async delegate{if(!catalogReady)await RefreshAD();else RenderCurrent();};
  }
- async Task RefreshAD(){
+ async Task RefreshAD(bool manual=false){
+  StopScan();
   peopleReady=false;RefreshUserMetrics();
   if(String.IsNullOrEmpty(domain)){status.Text=EditSettings?"Домен не настроен. Откройте «Настройки».":"Домен не настроен. Обратитесь к администратору.";if(EditSettings)tabs.SelectedTab=tabs.TabPages.Find(t=>(int)t.Tag==5);return;}
-  generation++;catalogReady=false;stateCache.Clear();sleepEvents.Clear();Health(null);tabs.Enabled=false;status.Text="Чтение Active Directory…";endpoint=null;
+  generation++;catalogReady=false;sleepEvents.Clear();Health(null);tabs.Enabled=false;status.Text="Чтение Active Directory…";endpoint=null;
   try{
    bool computers=ShowTab(Grant.Monitor)||ShowTab(Grant.Home)||ShowTab(Grant.Favorites)||ShowTab(Grant.Commands);
    var m=await Task.Run(()=>{if(computers||ShowTab(Grant.DirectoryTab))Check();else endpoint=Probe(domain,controller);return computers?DirectoryRows(false):new List<string[]>();});
    if(!ShowTab(Grant.Monitor)&&!ShowTab(Grant.Home)&&!ShowTab(Grant.Commands))m=m.Where(row=>fav.Contains(row[1])).ToList();
    Health(true);machines=m;catalogReady=true;people.Clear();renders[0]();
+   var retained=new HashSet<string>(m.Select(r=>r[1]),StringComparer.OrdinalIgnoreCase);
+   foreach(var host in stateCache.Keys.Where(h=>!retained.Contains(h)).ToArray())stateCache.Remove(host);
    if(computers)sleepEvents=await Task.Run(()=>ReadPowerEvents());
    if(ShowTab(Grant.DirectoryTab)){people=await Task.Run(()=>DirectoryRows(true));peopleReady=true;}
    status.Text="Компьютеров    "+machines.Count+"      Пользователей    "+people.Count+"      •      "+(!ViewAvailable?"Просмотр недоступен":WithoutConsent?(WithConsent?"Два режима просмотра":"Просмотр без запроса"):"Просмотр с согласием");
-  }catch(Exception e){Health(endpoint!=null);Failure("Ошибка Active Directory",servers[active].Label+" • "+e.Message);}
-  finally{tabs.Enabled=true;RenderCurrent();}
+  }catch(Exception e){Health(endpoint!=null);Failure("Ошибка Active Directory",servers[active].Label+" • "+e.Message);return;}
+  finally{tabs.Enabled=true;if(!IsDisposed)RenderCurrent();}
+  if(manual&&!IsDisposed&&machineLists.Any(t=>t.Parent==tabs.SelectedTab))
+   await ScanMachines(tabs.SelectedTab,false);
  }
  void Page(string title,int index){
   bool devices=index==0||index==3||index==7;
@@ -99,10 +105,9 @@ partial class Desk {
    if(index==3)rows=machines.Where(r=>fav.Contains(r[1]));
    if(devices&&bar.Mode>0)rows=rows.Where(r=>(r[5]=="Компьютер")==(bar.Mode==1));
    if(index==0){
-    list.Collecting=list.NeedsStates&&machines.Any(r=>!stateCache.ContainsKey(r[1]));
+    list.Collecting=scanning&&list.NeedsStates&&machines.Any(r=>!stateCache.ContainsKey(r[1]));
     if(list.NetworkFilter!="")rows=rows.Where(r=>MatchNetwork(r[1],list.NetworkFilter));
     if(list.IpOrder!=0)rows=OrderByIP(rows,list.IpOrder);
-    homeDirty=false;
    }
    list.BeginUpdate();list.Items.Clear();
    foreach(var row in rows)if((index==1?row.Take(4):row).Any(x=>x.IndexOf(find.Text,StringComparison.CurrentCultureIgnoreCase)>=0)||(devices&&MatchesStatus(row[1],find.Text))){
@@ -120,7 +125,7 @@ partial class Desk {
   if(index==3&&ShowTab(Grant.Favorites))bar.Add("\uE738","Удалить из избранного",mint,delegate{
    if(list.Selected<0){status.Text="Выберите компьютер в таблице";return;}toggle(list.Selected);
   });
-  bar.Add("\uE72C","Обновить",lav,async delegate{if(index==2)render();else await RefreshAD();});
+  bar.Add("\uE72C","Обновить",lav,async delegate{if(index==2)render();else await RefreshAD(devices);});
   if(devices){
    if(index==0)machineLists.Insert(0,list);else machineLists.Add(list);list.Starred=host=>fav.Contains(host);
    if(index==7){
@@ -172,7 +177,7 @@ partial class Desk {
      existing=new MachineInfo();
      if(stateCache.TryGetValue(host,out previous))existing.Address=previous.Address;
      else if(target!=host)existing.Address=target;
-     existing.SetSession(snapshot);existing.Time=DateTime.UtcNow;
+     existing.SetSession(snapshot);
      existing.Network="В сети";existing.Detail="Подтверждено при запросе сеансов Windows.";ApplyState(host,existing);
     }
     var options=sessions.ToArray();

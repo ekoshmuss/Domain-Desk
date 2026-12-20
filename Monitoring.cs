@@ -124,7 +124,7 @@ partial class Desk {
   monitoring=new Sheet("Дашборд"){Tag=6,BackColor=paper};
   var bar=new Panel{Dock=DockStyle.Top,Height=88};
   var title=new Label{Text="ДАШБОРД",Font=big,ForeColor=blue,AutoSize=true,Left=0,Top=26};
-  var refresh=(SoftButton)Btn("",36,async delegate{if(!demo){await RefreshAD();RefreshDashboard(true);}});
+  var refresh=(SoftButton)Btn("",36,async delegate{if(!demo){forceDashboard=true;await RefreshAD();}});
   refresh.Circle=true;refresh.Glyph="\uE72C";refresh.BackColor=lav;refresh.Location=new System.Drawing.Point(151,24);refresh.AccessibleName="Обновить все контроллеры";
   monitorInfo=new InfoStrip{Dock=DockStyle.Right,Width=231,ClockBadge=true,ForeColor=blue};
   dashboardPicker=Btn("Контроллер ▾",187,Choose);dashboardPicker.SetBounds(202,24,187,37);
@@ -164,7 +164,7 @@ partial class Desk {
   };
   body.SizeChanged+=delegate{fit();};fit();
   monitorClock=new Timer{Interval=30000};
-  monitorClock.Tick+=delegate{RefreshDashboard(false);};
+  monitorClock.Tick+=delegate{RefreshDashboard(false,true);};
   Disposed+=delegate{monitorClock.Dispose();};
   tabs.SelectedIndexChanged+=delegate{if(tabs.SelectedTab!=monitoring)monitorClock.Stop();};
   renders[6]=delegate{
@@ -184,7 +184,9 @@ partial class Desk {
    FilterTiles();ResizeTiles();Summary();
    body.AutoScrollPosition=System.Drawing.Point.Empty;
    if(!demo&&Visible&&tabs.Enabled){
-    monitorClock.Start();RefreshDashboard(false);
+    monitorClock.Start();
+    if(forceDashboard||lastDashboardGeneration!=generation||(DateTime.UtcNow-lastDashboard).TotalSeconds>=30)
+     RefreshDashboard(forceDashboard);
    }
   };
  }
@@ -196,14 +198,38 @@ partial class Desk {
 
   monitorInfo.Text="Обновление каждые 30 с";UpdateSummary();
  }
- void RefreshDashboard(bool force){
+ bool forceDashboard;
+ int lastDashboardGeneration=-1;
+ DateTime lastDashboard=DateTime.MinValue;
+ async void RefreshDashboard(bool force,bool tick=false){
   if(demoMonitor||!Visible||!tabs.Enabled||tabs.SelectedTab!=monitoring||!ShowTab(Grant.Monitor))return;
   try{Require((Grant)0);}catch(Exception ex){monitorClock.Stop();Failure("Мониторинг",ex.Message);return;}
+  forceDashboard=false;lastDashboardGeneration=generation;lastDashboard=DateTime.UtcNow;
   UpdateDaily();
   foreach(var pair in tiles.ToArray()){
    if(!force&&(DateTime.Now-pair.Value.Data.Time).TotalSeconds<15)continue;
    if(loading.Add(pair.Key))RefreshTile(pair.Key,pair.Value,force);
   }
+  if(scanning||!catalogReady)return;
+  if(tick&&!String.IsNullOrEmpty(endpoint)){
+   int id=scanId;
+   scanning=true;
+   try{
+    var rows=await Task.Run(()=>DirectoryRows(false));
+    if(!ScanCurrent(id,monitoring))return;
+    machines=rows;
+    if(ShowTab(Grant.DirectoryTab)){
+     var users=await Task.Run(()=>DirectoryRows(true));
+     if(!ScanCurrent(id,monitoring))return;
+     people=users;peopleReady=true;RefreshUserMetrics();
+    }
+    UpdateSummary();
+   }catch(Exception ex){
+    if(!ScanCurrent(id,monitoring))return;
+    Failure("Ошибка Active Directory",ex.Message);
+   }finally{if(id==scanId)scanning=false;}
+  }
+  await ScanMachines(monitoring,true);
  }
  async void RefreshTile(Server server,ServerTile tile,bool force){
   bool? old=tile.Data.Available;
@@ -211,7 +237,8 @@ partial class Desk {
   tile.Busy=true;tile.Invalidate();
   try{
    string host=await Task.Run(()=>Probe(server.Domain,server.Address));
-   if(IsDisposed||tile.IsDisposed)return;
+   if(IsDisposed||tile.IsDisposed||tabs.SelectedTab!=monitoring)return;
+   if(servers.IndexOf(server)==active)Health(true);
    if(paused){
     tile.Display(new Reading{Target=host,Available=true,Denied=true,Time=DateTime.Now,Warning="WMI • Нет доступа. Для повтора нажмите кнопку обновления."});Summary();return;
    }
@@ -224,9 +251,10 @@ partial class Desk {
    }
    if(!IsDisposed&&!tile.IsDisposed)tile.Display(await metrics);
   }catch(Exception ex){
-   if(IsDisposed||tile.IsDisposed)return;
+   if(IsDisposed||tile.IsDisposed||tabs.SelectedTab!=monitoring)return;
+   if(servers.IndexOf(server)==active)Health(false);
    tile.Display(new Reading{Target=server.Address,Available=false,Time=DateTime.Now,Error=ex.Message});
-   if(old==true&&servers.IndexOf(server)!=active)Failure("Сервер недоступен",server.Label+" • "+ex.Message);
+   if(old==true)Failure("Сервер недоступен",server.Label+" • "+ex.Message);
   }finally{
    loading.Remove(server);
    if(!IsDisposed&&!tile.IsDisposed){tile.Busy=false;tile.Invalidate();Summary();}

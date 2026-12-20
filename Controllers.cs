@@ -68,8 +68,6 @@ partial class Desk {
  Label heading;
  Button selector;
  Action resetEditor;
- Timer poll=new Timer{Interval=30000};
- bool probing;
  int generation;
  bool? online;
  Form toast;
@@ -100,26 +98,6 @@ partial class Desk {
   ErrorNotice(title,detail);
   try{Record(title,detail);}catch(IOException){}catch(UnauthorizedAccessException){}
  }
- async Task MonitorServer(){
-  if(probing||!tabs.Enabled||active<0)return;
-  int stamp=generation;string name=domain,address=controller;
-  probing=true;
-  try{
-   await Task.Run(()=>Probe(name,address));
-   if(!IsDisposed&&stamp==generation&&tabs.Enabled){
-    if(online==false){
-     status.Text="Связь восстановлена. Нажмите «Обновить» для загрузки каталога.";
-     if(toast!=null&&!toast.IsDisposed)toast.Close();
-    }
-    Health(true);
-   }
-  }catch(Exception ex){
-   if(!IsDisposed&&stamp==generation&&tabs.Enabled){
-    if(online!=false)Failure("Сервер недоступен",servers[active].Label+" • "+ex.Message);
-    Health(false);
-   }
-  }finally{probing=false;}
- }
  void UpdateHeader(){
   rail.Invalidate();heading.Text="DomainDesk     /     "+localName+(active<0?"":"      ·      "+servers[active].Label);
   if(dashboardPicker!=null)dashboardPicker.Text=active<0?"Контроллер ▾":servers[active].Name+"  ▾";
@@ -130,7 +108,7 @@ partial class Desk {
  async Task ChangedServer(){
   generation++;Health(null);UpdateHeader();resetEditor();
   if(toast!=null&&!toast.IsDisposed)toast.Close();
-  machines.Clear();people.Clear();
+  machines.Clear();people.Clear();stateCache.Clear();catalogReady=false;
   foreach(var update in syncButtons)update();
   foreach(int i in new[]{0,1,3,7})renders[i]();
   if(active>=0&&tabs.SelectedTab==serverPage)tabs.SelectedIndex=0;

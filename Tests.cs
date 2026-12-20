@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 using System.Security.Cryptography;
 partial class Desk {
  class ScrollFixture:Table{
@@ -26,6 +27,43 @@ partial class Desk {
    if(Start!=0||End!=2)throw new Exception("Short filter");
   }
  }
+ static void TestRefresh(){
+  using(var app=new Desk(true)){
+   int network=0,sessions=0;
+   app.catalogReady=true;
+   app.machines.Add(MachineRow("A","a.example.test","515"));
+   app.machines.Add(MachineRow("B","b.example.test","515"));
+   app.readNetwork=(host,dns,sleep)=>{
+    network++;
+    return Task.FromResult(new MachineInfo{Network="В сети",SessionTarget=host,Address="192.0.2.12"});
+   };
+   app.readSession=(target,server)=>{
+    sessions++;
+    var s=new SessionInfo();s.Add(1,"Console",0,"demo");return Task.FromResult(s);
+   };
+   app.tabs.SelectedTab=app.monitoring;
+   app.ScanMachines(app.monitoring,true).GetAwaiter().GetResult();
+   if(network!=2||sessions!=0||app.monitorClock.Interval!=30000)throw new Exception("Dashboard checks");
+   app.tabs.SelectedTab=app.managementPage;
+   app.managementFilters.Search.Text="a";app.homeTable.CycleIP();app.RenderCurrent();
+   app.ScanMachines(app.monitoring,true).GetAwaiter().GetResult();
+   if(network!=2||sessions!=0||app.monitorClock.Enabled)throw new Exception("Unexpected automatic refresh");
+   app.ScanMachines(app.managementPage,false).GetAwaiter().GetResult();
+   if(network!=4||sessions!=2)throw new Exception("Manual refresh");
+   app.tabs.SelectedTab=app.monitoring;
+   app.ScanMachines(app.monitoring,true).GetAwaiter().GetResult();
+   if(network!=6||sessions!=2||app.stateCache["a.example.test"].Logins!="demo")throw new Exception("Session cache");
+   app.fav.Clear();app.fav.Add("a.example.test");
+   app.tabs.SelectedTab=app.tabs.TabPages.Find(p=>(int)p.Tag==3);
+   app.ScanMachines(app.tabs.SelectedTab,false).GetAwaiter().GetResult();
+   if(network!=7||sessions!=3)throw new Exception("Favorites refresh");
+   app.tabs.SelectedTab=app.managementPage;
+   app.readNetwork=(host,dns,sleep)=>{network++;app.tabs.SelectedTab=app.directoryPage;return Task.FromResult(new MachineInfo{Network="В сети"});};
+   app.ScanMachines(app.managementPage,false).GetAwaiter().GetResult();
+   if(network!=8||sessions!=3||app.scanning)throw new Exception("Stopped refresh");
+   Console.WriteLine("Dashboard only, manual WTS, cache, filters, favorites, navigation cancellation OK");
+  }
+ }
  public static void TestAgreement(){
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   Func<bool> unexpected=delegate{throw new Exception("Unexpected second agreement prompt");};
@@ -47,6 +85,7 @@ partial class Desk {
    AcceptCurrentTerms(unexpected);
    var profile=new Server{Title="Branch",Domain="example.test",Address="dc.example.test",Login="test",Password="test",Dns=""};
    Commit(new System.Collections.Generic.List<Server>{profile},0);
+   TestRefresh();
    ChangeAccounts(null,NewOperator("reader","test-reader",Grant.Home));
    Unlock(File.ReadAllBytes(config),"reader","test-reader");
    if(AcceptCurrentTerms(()=>false))throw new Exception("Consent shared between users");
@@ -340,7 +379,6 @@ partial class Desk {
     tab.CycleIP();
     if(tab.Items.Count!=2||tab.Items[0].Tag!=third||tab.Items[1].Tag!=row)throw new Exception("Online descending");
     f.ApplyState(last[1],new MachineInfo{Address="192.0.2.200",Network="В сети"});
-    if(!f.homeDirty)throw new Exception("Missing refresh");
     f.renders[0]();
     if(tab.Items.Count!=3||tab.Items[0].Tag!=last)throw new Exception("Delayed state");
     tab.SetNetwork("");tab.CycleIP();
