@@ -4,6 +4,23 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 partial class Desk {
+ public static void TestTemporaryIp(){
+  var row=IpInput("172.20.4.5","255.255.255.0",15);
+  if(row.Label!="172.20.4.5/24"||row.Valid!=900||row.Preferred!=900||IpInput("10.0.1.5","/16",60).Valid!=3600)throw new Exception("IP lifetime");
+  row.Stamp=123;row.Luid=84;
+  var other=row;
+  if(!row.SameLease(other))throw new Exception("Lease");
+  other.Stamp++;if(row.SameLease(other))throw new Exception("Replacement");
+  other=row;other.Valid=uint.MaxValue;if(row.SameLease(other))throw new Exception("Permanent IP");
+  foreach(string s in new[]{"10.5.9.0 24 30","10.5.9.255 24 30","10.5.9.10 255.0.255.0 30","172.32.0.1 24 30","192.168.1.2 24 0","192.168.1.2 24 90","192.168.1.2 32 15"}){
+   var parts=s.Split(' ');
+   try{IpInput(parts[0],parts[1],int.Parse(parts[2]));}catch(ArgumentException){continue;}
+   throw new Exception("Invalid IP "+s);
+  }
+  var loop=new LocalIp{Address=new Sock4("127.0.0.1"),Index=(uint)System.Net.NetworkInformation.NetworkInterface.LoopbackInterfaceIndex};
+  if(GetUnicastIpAddressEntry(ref loop)!=0||loop.State!=4||loop.Prefix!=8||loop.Luid==0||loop.Stamp==0)throw new Exception("Windows IPv4 layout");
+  Console.WriteLine("Temporary IPv4 validation, lifetimes, replacement guard and read-only Windows API OK");
+ }
  public static void TestRouting(){
   var row=RouteInput("172.20.7.66","/24","192.168.9.1");
   if(row.Network!="172.20.7.0/24"||row.Valid!=1800||row.Preferred!=1800||!row.Matches(row))throw new Exception("Route normalization");
@@ -452,6 +469,13 @@ partial class Desk {
      sample.Shown+=delegate{
       sample.tabs.SelectedTab=sample.serverPage;
       var zoom=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<ZoomCard>(sample.serverList.Controls));
+      var cards=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<NetworkCard>(sample.serverList.Controls));
+      if(cards.Length!=2||cards[0].Bounds.IntersectsWith(cards[1].Bounds))throw new Exception("Network cards "+percent);
+      foreach(var card in cards){
+       if(zoom.Bounds.IntersectsWith(card.Bounds)||!card.ClientRectangle.Contains(card.Controls[0].Bounds))throw new Exception("Network card layout "+percent);
+       foreach(var line in System.Linq.Enumerable.OfType<ServerLine>(sample.serverList.Controls))
+        if(line.Bounds.IntersectsWith(card.Bounds))throw new Exception("Network card overlap "+percent);
+      }
       foreach(System.Windows.Forms.Control button in zoom.Controls)
        if(button.Left<0||button.Right>zoom.Width||button.Bottom>zoom.Height||!button.Visible)throw new Exception("Zoom controls "+percent);
       if(sample.Font.Size!=Px(14)||rowName.Size!=Px(13)||lastWindow!=null&&!sample.catalogReady)throw new Exception("Zoom session "+percent);
@@ -754,6 +778,7 @@ partial class Desk {
 }
 class Tests{[STAThread]static void Main(string[] args){
  try{
+  Desk.TestTemporaryIp();
   Desk.TestRouting();
   Desk.TestControlModes();
   Desk.TestUpdateNotice();

@@ -128,13 +128,25 @@ partial class Desk {
    process.WaitForExit();return process.ExitCode;
   }
  }
- void AddRouteCard(){
-  var card=new DialogCard{Left=0,Top=184,Height=84,Width=Math.Max(650,Dip(serverList.ClientSize.Width)-5)};
-  var open=Btn("Открыть",144,delegate{RouteDialog();});
-  open.SetBounds(card.Width-166,22,144,40);
-  card.Controls.AddRange(new Control[]{
-   new Label{Left=22,Top=16,Text="Маршрутизация",Font=strong,ForeColor=ink,AutoSize=true},
-   new Label{Left=22,Top=44,Text="Временный маршрут к ПК или подсети на 30 минут",Font=mini,ForeColor=blue,AutoSize=true},open});
+ class NetworkCard:Panel{
+  public string Icon,Title,Hint;
+  public Color Accent;
+  public NetworkCard(){DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.White;}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);int w=Dip(Width)-4;
+   g.Clear(paper);Shadow(g,0,0,w,78,14);Box(g,Color.White,0,0,w,78,14);
+   Box(g,Color.FromArgb(24,Accent),16,18,42,42,12);
+   Txt(g,Icon,symbol,Accent,16,18,42,42,true);
+   Txt(g,Title,strong,ink,72,9,w-255,29);
+   Txt(g,Hint,mini,ink,72,36,w-255,27);
+  }
+ }
+ void AddNetworkCard(int top,string glyph,string title,string hint,Color color,Action show){
+  var card=new NetworkCard{Left=0,Top=top,Height=84,Width=Math.Max(650,Dip(serverList.ClientSize.Width)-5),Icon=glyph,Title=title,Hint=hint,Accent=color};
+  var open=Btn("Открыть",131,delegate{show();});
+  open.AccessibleName=title;open.BackColor=color;
+  open.SetBounds(card.Width-154,20,131,38);
+  card.Controls.Add(open);
   open.Anchor=AnchorStyles.Top|AnchorStyles.Right;
   serverList.Controls.Add(card);card.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
  }

@@ -35,8 +35,9 @@ partial class Desk {
    add.Enabled=servers.Count<Limit;add.BackColor=mint;serverList.Controls.Add(add);
   }
   AddZoomCard();
-  AddRouteCard();
-  const int listTop=280;
+  AddNetworkCard(184,"\uE968","Маршрутизация","Через шлюз к ПК или подсети на 30 минут",blue,RouteDialog);
+  AddNetworkCard(280,"\uE774","Временный IP-адрес","Второй IPv4 на этом ПК без нового шлюза",aqua,TemporaryIpDialog);
+  const int listTop=376;
   if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=listTop+23,Font=normal});
   for(int i=0;i<servers.Count;i++){
    int index=i;
