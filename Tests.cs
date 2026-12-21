@@ -4,6 +4,47 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 partial class Desk {
+ class HoverTable:Table{
+  public HoverTable():base(new[]{"Имя"},new[]{100}){
+   Width=Px(1100);Height=Px(520);Devices=true;
+   Icons=new[]{"\uE7B3","\uE7F4","\uE734"};
+   for(int i=0;i<50;i++)Items.Add(new ListViewItem("PC"+i));
+   Allowed=(r,c)=>c!=2;
+   CreateControl();EndUpdate();
+  }
+  void MoveTo(int index){
+   OnMouseMove(new MouseEventArgs(MouseButtons.None,0,Width-Px(110-index*33),Px(66),0));
+  }
+  int WhitePixels(int index){
+   using(var frame=new System.Drawing.Bitmap(Width,Height)){
+    DrawToBitmap(frame,ClientRectangle);
+    int whites=0;
+    for(int x=Width-120+index*33;x<Width-100+index*33;x++)
+     for(int y=56;y<76;y++)if(frame.GetPixel(x,y).R>245)whites++;
+    return whites;
+   }
+  }
+  static void Finish(){
+   System.Threading.Thread.Sleep(190);Application.DoEvents();
+  }
+  public void Check(){
+   MoveTo(-1);int first=WhitePixels(0),second=WhitePixels(1),blocked=WhitePixels(2);
+   MoveTo(0);Finish();
+   if(WhitePixels(0)<first+100||WhitePixels(1)!=second)throw new Exception("Hover target");
+   MoveTo(1);MoveTo(0);MoveTo(1);Finish();
+   if(WhitePixels(0)!=first||WhitePixels(1)<second+100)throw new Exception("Hover reversal");
+   MoveTo(2);Finish();
+   if(WhitePixels(2)!=blocked||WhitePixels(1)!=second)throw new Exception("Disabled hover");
+   MoveTo(0);Finish();EndUpdate();
+   MoveTo(-1);if(WhitePixels(0)!=first)throw new Exception("Stale hover");
+  }
+ }
+ public static void TestHover(){
+  int previous=zoomPercent;
+  try{SetZoom(100);using(var table=new HoverTable())table.Check();}
+  finally{SetZoom(previous);}
+  Console.WriteLine("Icon hover, rapid transitions, disabled actions and reset OK");
+ }
  class ScrollFixture:Table{
   public ScrollFixture(int kind):base(new[]{"Имя"},new[]{100}){Devices=kind==0;DirectoryUsers=kind==1;Accounts=kind==2;Width=Px(940);Height=Px(500);}
   public void Check(){
@@ -547,6 +588,7 @@ partial class Desk {
 }
 class Tests{[STAThread]static void Main(string[] args){
  try{
+  Desk.TestHover();
   Desk.TestAgreement();
   if(args.Length==0||args[0]!="--agreement")Desk.Test();
  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.ExitCode=1;}

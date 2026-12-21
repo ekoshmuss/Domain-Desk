@@ -85,12 +85,13 @@ partial class Desk {
    }
   }
  }
- static void Txt(Graphics g,string text,Font font,Color color,int x,int y,int width,int height,bool center=false){
+ static void Txt(Graphics g,string text,Font font,Color color,int x,int y,int width,int height,bool center=false,bool clip=false){
   if(width<1||height<1||String.IsNullOrEmpty(text))return;
   // GDI uses physical pixels and ignores the world transform for vector shapes.
   var bounds=Rectangle.FromLTRB(Px(x),Px(y),Px(x+width),Px(y+height));
   var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
   if(center)flags|=TextFormatFlags.HorizontalCenter;
+  if(clip)flags|=TextFormatFlags.PreserveGraphicsClipping;
   if(font.Unit==GraphicsUnit.Pixel)TextRenderer.DrawText(g,text,font,bounds,color,flags);
   else using(var face=UiFont(font.Name,font.SizeInPoints*96f/72f,font.Style))TextRenderer.DrawText(g,text,face,bounds,color,flags);
  }
@@ -143,20 +144,107 @@ partial class Desk {
    g.Restore(saved);
   }
  }
+ static void ActionTile(Graphics g,float x,float y,float width,float height,Color fill,Color outline){
+  float pad=1.5f,d=Math.Min(width,height)*.54f;
+  float l=x+pad,t=y+pad,r=x+width-pad-d,b=y+height-pad-d;
+  using(var shape=new GraphicsPath()){
+   shape.AddArc(l,t,d,d,180,90);shape.AddArc(r,t,d,d,270,90);
+   shape.AddArc(r,b,d,d,0,90);shape.AddArc(l,b,d,d,90,90);shape.CloseFigure();
+   using(var brush=new SolidBrush(fill))g.FillPath(brush,shape);
+   if(!outline.IsEmpty)using(var pen=new Pen(outline,1.5f))g.DrawPath(pen,shape);
+  }
+ }
+ static bool EditGlyph(Graphics g,string icon,float cx,float cy,float size,Color color){
+  if(icon!="\uE70F"&&icon!="\uE74D")return false;
+  var state=g.Save();
+  g.TranslateTransform(cx,cy);
+  float scale=Math.Min(1.08f,size/29f);g.ScaleTransform(scale,scale);
+  using(var p=new Pen(color,1.65f){LineJoin=LineJoin.Round,StartCap=LineCap.Round,EndCap=LineCap.Round}){
+   if(icon=="\uE70F"){
+    g.DrawPolygon(p,new[]{new Point(-8,8),new Point(-7,3),new Point(4,-8),new Point(8,-4),new Point(-3,7)});
+    g.DrawLine(p,1,-5,5,-1);
+   }else{
+    g.DrawLine(p,-8,-5,8,-5);
+    g.DrawLines(p,new[]{new Point(-3,-5),new Point(-2,-8),new Point(2,-8),new Point(3,-5)});
+    g.DrawLines(p,new[]{new Point(-6,-5),new Point(-5,8),new Point(5,8),new Point(6,-5)});
+    g.DrawLine(p,-2,-1,-2,4);g.DrawLine(p,2,-1,2,4);
+   }
+  }
+  g.Restore(state);return true;
+ }
+ sealed class IconHover {
+  readonly Timer timer=new Timer{Interval=15};
+  readonly System.Diagnostics.Stopwatch clock=new System.Diagnostics.Stopwatch();
+  readonly Dictionary<int,double> levels=new Dictionary<int,double>();
+  readonly Action repaint;
+  int target=-1;
+  public IconHover(Control owner,Action redraw){
+   repaint=redraw;
+   owner.Disposed+=delegate{timer.Dispose();};
+   owner.VisibleChanged+=delegate{if(!owner.Visible)Reset();};
+   owner.EnabledChanged+=delegate{if(!owner.Enabled)Reset();};
+   timer.Tick+=delegate{
+    double step=clock.Elapsed.TotalMilliseconds/155;
+    clock.Restart();
+    foreach(int key in levels.Keys.ToArray()){
+     double next=levels[key]+(key==target?step:-step);
+     if(next<=0&&key!=target)levels.Remove(key);
+     else levels[key]=Math.Min(1,next);
+    }
+    if(levels.Count==0||levels.Count==1&&target>=0&&levels[target]>=1){
+     timer.Stop();clock.Reset();
+    }
+    repaint();
+   };
+  }
+  public void Reset(){target=-1;levels.Clear();timer.Stop();clock.Reset();}
+  public void To(int id){
+   if(id==target)return;
+   target=id;
+   if(!SystemInformation.IsMenuAnimationEnabled){
+    levels.Clear();if(id>=0)levels[id]=1;repaint();return;
+   }
+   if(id>=0&&!levels.ContainsKey(id))levels[id]=0;
+   if(!timer.Enabled){clock.Restart();timer.Start();}
+  }
+  public double this[int id]{get{
+   double t;return levels.TryGetValue(id,out t)?t*t*(3-2*t):0;
+  }}
+ }
+ struct IconColors {
+  public Color Fill,Ink,Border;
+  static Color Blend(Color a,Color b,double t){
+   return Color.FromArgb((int)Math.Round(a.R+(b.R-a.R)*t),(int)Math.Round(a.G+(b.G-a.G)*t),(int)Math.Round(a.B+(b.B-a.B)*t));
+  }
+  public IconColors(Color color,double t){
+   Fill=Blend(color,Color.White,t);
+   Ink=t==0?Color.White:Blend(Color.White,ControlPaint.Dark(color,.15f),t);
+   Border=t==0?Color.Empty:Color.FromArgb((int)(255*t),color);
+  }
+ }
  class SoftButton:Button {
   public bool Circle;public string Glyph;public Color Surface=Color.Empty;
   bool hover;
   public SoftButton(){DoubleBuffered=true;}
-  protected override void OnMouseEnter(EventArgs e){hover=true;Invalidate();base.OnMouseEnter(e);}
-  protected override void OnMouseLeave(EventArgs e){hover=false;Invalidate();base.OnMouseLeave(e);}
+  IconHover fade;
+  protected override void OnMouseEnter(EventArgs e){
+   if(Circle||Glyph!=null){
+    if(fade==null)fade=new IconHover(this,Invalidate);
+    if(Enabled)fade.To(0);
+   }
+   hover=true;Invalidate();base.OnMouseEnter(e);
+  }
+  protected override void OnMouseLeave(EventArgs e){if(fade!=null)fade.To(-1);hover=false;Invalidate();base.OnMouseLeave(e);}
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(!Surface.IsEmpty?Surface:Parent==null?paper:Parent.BackColor);
    Color c=!Enabled?pale:hover?ControlPaint.Dark(BackColor,0.08f):BackColor;
+   var colors=new IconColors(Enabled?BackColor:pale,Enabled&&fade!=null?fade[0]:0);
    if(Circle){
     float cx=this.Width/(2*density),cy=this.Height/(2*density),radius=Math.Min(cx,cy)-1.5f;
     g.PixelOffsetMode=PixelOffsetMode.Default;
-    using(var fill=new SolidBrush(c))g.FillEllipse(fill,cx-radius,cy-radius,2*radius,2*radius);
-    using(var pen=new Pen(Enabled?Color.White:lav,1.85f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round}){
+    using(var fill=new SolidBrush(colors.Fill))g.FillEllipse(fill,cx-radius,cy-radius,2*radius,2*radius);
+    if(!colors.Border.IsEmpty)using(var ring=new Pen(colors.Border,1.5f))g.DrawEllipse(ring,cx-radius,cy-radius,2*radius,2*radius);
+    using(var pen=new Pen(Enabled?colors.Ink:lav,1.85f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round}){
      if(Glyph=="\uE721"){
       g.DrawEllipse(pen,cx-8,cy-8,12,12);
       g.DrawLine(pen,cx+2.5f,cy+2.5f,cx+8,cy+8);
@@ -171,8 +259,20 @@ partial class Desk {
     if(Focused&&ShowFocusCues)using(var focus=new Pen(Color.White,1){DashStyle=DashStyle.Dot})g.DrawEllipse(focus,cx-radius+3,cy-radius+3,radius*2-6,radius*2-6);
     return;
    }
-   Box(g,c,0,0,Width,Height,10);
-   Txt(g,Glyph??Text,Glyph==null?strong:Text=="×"?smallIcon:symbol,Enabled?ForeColor:Color.FromArgb(145,134,182),4,0,Width-8,Height,true);
+   if(Glyph=="\uE70F"||Glyph=="\uE74D"||Glyph=="\uE711"){
+    float w=this.Width/density,h=this.Height/density;
+    ActionTile(g,0,0,w,h,colors.Fill,colors.Border);
+    var inkColor=Enabled?colors.Ink:lav;
+    if(!EditGlyph(g,Glyph,w/2,h/2,Math.Min(w,h),inkColor)){
+     using(var pen=new Pen(inkColor,1.8f){StartCap=LineCap.Round,EndCap=LineCap.Round}){
+      g.DrawLine(pen,w/2-5,h/2-5,w/2+5,h/2+5);
+      g.DrawLine(pen,w/2+5,h/2-5,w/2-5,h/2+5);
+     }
+    }
+   }else{
+    Box(g,c,0,0,Width,Height,10);
+    Txt(g,Glyph??Text,Glyph==null?strong:symbol,Enabled?ForeColor:Color.FromArgb(145,134,182),4,0,Width-8,Height,true);
+   }
    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(Px(6),Px(6),Px(Width-12),Px(Height-12)));
   }
  }
@@ -194,10 +294,12 @@ partial class Desk {
   public void Add(Sheet page){page.Visible=false;TabPages.Add(page);Controls.Add(page);if(TabCount==1)SelectedIndex=0;}
  }
  class Rail:Control{
+  readonly IconHover exitFade;
   Desk app;int hover=-1;
   string[] icons={"\uE7F4","\uE716","\uE81C","\uE735","\uE77B","\uE713","\uE80F","\uE756","\uE946"};
 
   public Rail(Desk owner){
+   exitFade=new IconHover(this,Invalidate);
    app=owner;Width=208;Dock=DockStyle.Left;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;
    Cursor=Cursors.Default;AccessibleName="Навигация";TabStop=true;
   }
@@ -237,8 +339,9 @@ partial class Desk {
    }
    var exit=ExitBounds();
    int dx=exit.X+8,dy=exit.Y+8;
-   Box(g,hover==-3?lav:Color.FromArgb(132,117,201),exit.X,exit.Y,36,36,11);
-   using(var p=new Pen(Color.White,2)){
+   var colors=new IconColors(Color.FromArgb(132,117,201),exitFade[0]);
+   ActionTile(g,exit.X,exit.Y,36,36,colors.Fill,colors.Border);
+   using(var p=new Pen(colors.Ink,2)){
     p.StartCap=p.EndCap=LineCap.Round;
     g.DrawLines(p,new[]{new Point(dx+8,dy),new Point(dx,dy),new Point(dx,dy+19),new Point(dx+8,dy+19)});
     g.DrawLine(p,dx+6,dy+10,dx+20,dy+10);g.DrawLines(p,new[]{new Point(dx+15,dy+5),new Point(dx+20,dy+10),new Point(dx+15,dy+15)});
@@ -254,9 +357,10 @@ partial class Desk {
   }
   protected override void OnMouseMove(MouseEventArgs e){
    int i=Hit(Dip(e.X),Dip(e.Y));if(hover==i)return;hover=i;Cursor=Cursors.Default;
+   exitFade.To(i==-3?0:-1);
    Invalidate();
   }
-  protected override void OnMouseLeave(EventArgs e){hover=-1;Invalidate();}
+  protected override void OnMouseLeave(EventArgs e){exitFade.To(-1);hover=-1;Invalidate();}
   protected override void OnMouseDown(MouseEventArgs e){
    if(!app.tabs.Enabled||e.Button!=MouseButtons.Left)return;
    int i=Hit(Dip(e.X),Dip(e.Y));
