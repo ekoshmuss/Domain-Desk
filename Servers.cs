@@ -58,27 +58,38 @@ partial class Desk {
   serverList.Controls.Add(find);
   var lines=group.Controls.OfType<ServerLine>().ToArray();
   var cards=serverList.Controls.OfType<SettingsCard>().Where(c=>c!=group).OrderBy(c=>c.Top).ToArray();
-  find.Input.TextChanged+=delegate{
-   serverList.SuspendLayout();serverList.AutoScrollPosition=Point.Empty;
+  bool arranging=false;
+  EventHandler arrange=delegate{
+   if(arranging||group.IsDisposed||find.IsDisposed)return;
+   arranging=true;
+   serverList.SuspendLayout();
+   try{
+   int columns=serverList.ClientSize.Width>=Px(1384)?2:1;
+   var offset=serverList.AutoScrollPosition;
+   Func<int,Point> slot=i=>new Point(offset.X+Px(4+696*(i%columns)),offset.Y+Px(92+174*(i/columns)));
    string query=find.Input.Text.Trim();
-   int top=92,n=0;
+   int position=0,n=0;
    foreach(var card in cards){
     bool show=card.AccessibleName.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
     card.Visible=show;
-    if(show){card.Top=Px(top);top+=174;}
+    if(show)card.Location=slot(position++);
    }
-   group.Top=Px(top);
+   group.Location=slot(position);
    bool all=group.AccessibleName.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
    for(int i=0;i<lines.Length;i++){
     bool match=all||ServerMatches(servers[i],query);
     lines[i].Visible=match;if(match)lines[i].Top=Px(67+54*n++);
    }
-   group.Visible=all||n>0||top==92;
+   group.Visible=all||n>0||position==0;
    group.Height=Px(ProfileListCard.CardHeight(n));
    empty.Text=query.Length==0?"Серверы ещё не добавлены":"Серверы не найдены";
    empty.Visible=n==0;
-   serverList.ResumeLayout();
+   }finally{serverList.ResumeLayout();arranging=false;}
   };
+  find.Input.TextChanged+=delegate{serverList.AutoScrollPosition=Point.Empty;arrange(null,EventArgs.Empty);};
+  serverList.ClientSizeChanged+=arrange;
+  group.Disposed+=delegate{serverList.ClientSizeChanged-=arrange;};
+  arrange(null,EventArgs.Empty);
   serverList.ResumeLayout();
  }
  class SettingsCard:DialogCard{
@@ -90,7 +101,7 @@ partial class Desk {
   }
  }
  class ProfileListCard:SettingsCard{
-  public static int CardHeight(int count){return 82+Math.Max(1,count)*54;}
+  public static int CardHeight(int count){return Math.Max(158,82+count*54);}
   public ProfileListCard(int count):base(614,"\uE968","Серверы    "+count+" из "+Limit,null){Height=CardHeight(count);}
  }
  class ZoomCard:SettingsCard{

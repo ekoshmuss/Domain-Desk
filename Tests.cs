@@ -469,13 +469,19 @@ partial class Desk {
      sample.Shown+=delegate{
       sample.tabs.SelectedTab=sample.serverPage;
       var zoom=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<ZoomCard>(sample.serverList.Controls));
+      sample.serverList.Dock=DockStyle.None;
+      sample.serverList.Size=new System.Drawing.Size(Px(1420),Px(1020));
+      var last=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<ProfileListCard>(sample.serverList.Controls));
+      if(last.Left<=zoom.Right||last.Top!=Px(266))throw new Exception("Two rows "+percent);
       if(percent==90&&Environment.GetEnvironmentVariable("DD_PREVIEW_SETTINGS")=="1"){
-       using(var settingsPreview=new System.Drawing.Bitmap(Px(700),Px(990))){
+       using(var settingsPreview=new System.Drawing.Bitmap(Px(1390),Px(635))){
         using(var g=System.Drawing.Graphics.FromImage(settingsPreview))g.Clear(paper);
         foreach(Control part in sample.serverList.Controls)if(part.Visible)part.DrawToBitmap(settingsPreview,part.Bounds);
         settingsPreview.Save("preview-settings.png");
        }
       }
+      sample.serverList.Width=Px(800);
+      if(last.Left!=zoom.Left||last.Top!=Px(614))throw new Exception("Single column "+percent);
       var cards=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<NetworkCard>(sample.serverList.Controls));
       if(cards.Length!=2||cards[0].Bounds.IntersectsWith(cards[1].Bounds))throw new Exception("Network cards "+percent);
       foreach(var card in cards){
