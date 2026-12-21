@@ -299,6 +299,7 @@ partial class Desk {
   return t*t*(3-2*t);
  }
  class Rail:Control{
+  readonly Bitmap logo=Brand.Image(Px(32));
   readonly IconHover exitFade;
   readonly Timer selection=new Timer{Interval=15};
   readonly System.Diagnostics.Stopwatch movement=new System.Diagnostics.Stopwatch();
@@ -315,7 +316,7 @@ partial class Desk {
     Invalidate(new Rectangle(0,Px(Y(0))-2,Width,Px(app.tabs.TabCount*Step)+4));
    };
    VisibleChanged+=delegate{if(!Visible)FinishSelection();};
-   Disposed+=delegate{selection.Dispose();};
+   Disposed+=delegate{selection.Dispose();logo.Dispose();};
   }
   void FinishSelection(){
    selection.Stop();movement.Reset();position=app.tabs.SelectedIndex;
@@ -341,7 +342,7 @@ partial class Desk {
    Shadow(g,-22,0,w+23,Height-2,22);
    Box(g,blue,-22,0,w+22,Height,22);
    if(full){
-    Txt(g,"\uE968",symbol,Color.White,15,19,28,38,true);
+    g.DrawImage(logo,10,22,32,32);
     Txt(g,"DOMAINDESK",strong,Color.White,48,20,113,21);
     Txt(g,"R D P   /   "+BuildInfo.Version,mini,pale,48,40,114,18);
    }

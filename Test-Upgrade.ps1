@@ -15,6 +15,7 @@ using System.Reflection;
 [assembly:AssemblyVersion("99.0.0")]
 [assembly:AssemblyFileVersion("99.0.0")]
 class BuildInfo{ public const string Version="99.0.0"; }
+class Brand{ public static System.Drawing.Bitmap Image(int size){return System.Drawing.SystemIcons.Application.ToBitmap();} }
 class NewClient{static void Main(){File.WriteAllText("result","new");}}
 "@|Set-Content Fixture.cs
 @"

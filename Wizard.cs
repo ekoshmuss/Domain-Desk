@@ -22,6 +22,8 @@ partial class Setup {
   sc.TargetPath=exe;sc.WorkingDirectory=home;sc.Description="DomainDesk";sc.IconLocation=exe+",0";sc.Save();
  }
  static void RemoveShortcut(string path){Shortcut(path,false);}
+ [System.Runtime.InteropServices.DllImport("shell32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+ static extern void SHChangeNotify(int change,uint flags,string path,IntPtr unused);
  static void Install(bool start,bool desktop,bool update){
   Directory.CreateDirectory(home);
   string prefix=Path.Combine(home,Guid.NewGuid().ToString("N"));
@@ -48,6 +50,10 @@ partial class Setup {
     reg.SetValue("UninstallString","\""+remove+"\" /remove");
    }
    finished=true;
+   if(update){
+    foreach(var path in new[]{exe,remove,link,desktopLink})
+     if(File.Exists(path))SHChangeNotify(0x2000,0x2005,path,IntPtr.Zero);
+   }
   }catch{
    if(!update&&changed){
     try{Shortcut(link,hadLink);Shortcut(desktopLink,hadDesktop);}catch{}
@@ -238,7 +244,8 @@ partial class Setup {
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
    using(var b=new SolidBrush(purple))g.FillRectangle(b,0,0,211,Height);
-   using(var logo=new Font("Segoe UI",22,FontStyle.Bold,GraphicsUnit.Pixel))g.DrawString("DomainDesk",logo,Brushes.White,25,39);
+   using(var mark=Brand.Image(40))g.DrawImage(mark,17,32,40,40);
+   using(var logo=new Font("Segoe UI",19,FontStyle.Bold,GraphicsUnit.Pixel))g.DrawString("DomainDesk",logo,Brushes.White,62,39);
    g.DrawString("v"+BuildInfo.Version+"   /   "+releaseYear,text,Brushes.WhiteSmoke,27,79);
    for(int i=0;i<steps.Length;i++){
     int y=141+i*54;

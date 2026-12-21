@@ -1,30 +1,35 @@
+using namespace System.Windows
+using namespace System.Windows.Media
+using namespace System.Windows.Media.Imaging
 $ErrorActionPreference='Stop'
-Add-Type -AssemblyName System.Drawing
-$iconFile=[IO.BinaryWriter]::new([IO.File]::Create((Join-Path $PSScriptRoot 'DomainDesk.ico')))
-try {
- $sizes=16,24,32,48,64,128,256
- $iconFile.Write([UInt16]0);$iconFile.Write([UInt16]1);$iconFile.Write([UInt16]$sizes.Count)
- $offset=6+16*$sizes.Count
- $streams=@()
+Add-Type -AssemblyName PresentationCore,WindowsBase,PresentationFramework
+function BrushColor($hex){[SolidColorBrush]::new([ColorConverter]::ConvertFromString($hex))}
+function GradientFill($a,$b){[LinearGradientBrush]::new((BrushColor $a).Color,(BrushColor $b).Color,62)}
+function RectFill($x,$y,$w,$h,$r,$color){$dc.DrawRoundedRectangle($color,$null,[Rect]::new($x,$y,$w,$h),$r,$r)}
+function ShapeFill($s,$color){$dc.DrawGeometry($color,$null,[Geometry]::Parse($s))}
+$white=BrushColor '#ffffff'
+$mint=GradientFill '#83fff0' '#00d6bf'
+$night=GradientFill '#504194' '#1c154f'
+function WritePng($v,$width,$height,$file){
+ $bmp=[RenderTargetBitmap]::new($width,$height,96,96,[PixelFormats]::Pbgra32);$bmp.Render($v)
+ $enc=[PngBitmapEncoder]::new();$enc.Frames.Add([BitmapFrame]::Create($bmp))
+ $stream=[IO.MemoryStream]::new();$enc.Save($stream);$bytes=$stream.ToArray();$stream.Dispose()
+ if($file){[IO.File]::WriteAllBytes("$PSScriptRoot\$file",$bytes)}
+ return ,$bytes
+}
+$sizes=16,20,24,32,40,48,64,96,128,256
+ $writer=[IO.BinaryWriter]::new([IO.File]::Create("$PSScriptRoot\DomainDesk.ico"))
+ $writer.Write([uint16]0);$writer.Write([uint16]1);$writer.Write([uint16]$sizes.Count)
+ $offset=6+16*$sizes.Count;$images=@()
  foreach($size in $sizes){
-  $image=[Drawing.Bitmap]::new($size,$size)
-  $g=[Drawing.Graphics]::FromImage($image)
-  $g.SmoothingMode='AntiAlias';$g.ScaleTransform($size/64,$size/64)
-  $base=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(107,88,187))
-  $accent=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(24,201,185))
-  $g.FillRectangle($base,13,0,38,64);$g.FillRectangle($base,0,13,64,38)
-  foreach($x in 0,38){foreach($y in 0,38){$g.FillEllipse($base,$x,$y,26,26)}}
-  $g.FillRectangle([Drawing.Brushes]::White,10,13,44,32)
-  $g.FillRectangle($base,14,17,36,23)
-  $g.FillRectangle([Drawing.Brushes]::White,29,43,6,7)
-  $g.FillRectangle([Drawing.Brushes]::White,21,49,22,4)
-  $g.FillEllipse($base,38,30,22,22);$g.FillEllipse($accent,41,33,16,16)
-  $stream=[IO.MemoryStream]::new();$image.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
-  $streams+=$stream
-  $g.Dispose();$image.Dispose();$base.Dispose();$accent.Dispose()
-  $iconFile.Write([byte]($size%256));$iconFile.Write([byte]($size%256));$iconFile.Write([uint16]0)
-  $iconFile.Write([uint16]1);$iconFile.Write([uint16]32)
-  $iconFile.Write([uint32]$stream.Length);$iconFile.Write([uint32]$offset);$offset+=$stream.Length
+  $v=[DrawingVisual]::new();$dc=$v.RenderOpen();$dc.PushTransform([ScaleTransform]::new(($size/100),($size/100)))
+ RectFill 1 1 98 98 24 $night
+ ShapeFill 'M35 17H54C98 17 98 78 54 78H35V17ZM46 28V67H54C83 67 83 28 54 28Z' $mint
+ ShapeFill 'M17 30H38C81 30 81 85 38 85H17V30ZM28 41V74H38C65 74 65 41 38 41Z' $white
+ ShapeFill 'M35 41H46V68H35Z' (GradientFill '#22babf' '#64ffeb')
+  $dc.Pop();$dc.Close()
+  $data=WritePng $v $size $size $null
+  $images+=,$data
+  $writer.Write([byte]($size%256));$writer.Write([byte]($size%256));$writer.Write([uint16]0);$writer.Write([uint16]1);$writer.Write([uint16]32);$writer.Write([uint32]$data.Length);$writer.Write([uint32]$offset);$offset+=$data.Length
  }
- foreach($s in $streams){$iconFile.Write($s.ToArray());$s.Dispose()}
-}finally{$iconFile.Dispose()}
+ foreach($data in $images){$writer.Write($data)};$writer.Dispose()

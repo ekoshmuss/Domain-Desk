@@ -43,8 +43,7 @@ partial class Desk{
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);
    Box(g,blue,-20,0,Width+18,Height,22);
-   Box(g,Color.FromArgb(139,124,210),57,Height/2-90,98,98,49);
-   using(var font=new Font("Segoe MDL2 Assets",31))Txt(g,"\uE968",font,Color.White,57,Height/2-90,98,98,true);
+   using(var logo=Brand.Image(Px(96)))g.DrawImage(logo,58,Height/2-89,96,96);
    using(var brand=new Font("Segoe UI",14,FontStyle.Bold))Txt(g,"DOMAINDESK",brand,Color.White,0,Height/2+19,Width,34,true);
    Txt(g,"R D P    /    "+BuildInfo.Version,strong,pale,0,Height/2+54,Width,22,true);
   }

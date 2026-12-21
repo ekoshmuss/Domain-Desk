@@ -261,8 +261,9 @@ partial class Desk {
   int width=Math.Min(Px(410),area.Width-Px(24)),height=Px(122);
   note.Bounds=new Rectangle(area.Right-width-14,area.Bottom-height-14,width,height);
   note.Controls.Add(new Panel{Dock=DockStyle.Left,Width=Px(6),BackColor=aqua});
-  note.Controls.Add(new Label{Text="\uE896",Font=symbol,ForeColor=Color.White,TextAlign=ContentAlignment.MiddleCenter,
-   Bounds=new Rectangle(Px(16),Px(12),Px(34),Px(32))});
+  var logo=Brand.Image(Px(32));
+  note.Disposed+=delegate{logo.Dispose();};
+  note.Controls.Add(new PictureBox{Image=logo,Bounds=new Rectangle(Px(16),Px(12),Px(32),Px(32))});
   note.Controls.Add(new Label{Text="Доступно новое обновление",Font=strong,ForeColor=Color.White,
    Bounds=new Rectangle(Px(56),Px(12),width-Px(106),Px(32)),TextAlign=ContentAlignment.MiddleLeft});
   note.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version+"   →   "+version,Font=normal,ForeColor=pale,
@@ -334,7 +335,10 @@ partial class Desk {
   page.Controls.Add(card);
   var computer=new LocalComputerCard();
   page.Controls.Add(computer);
-  card.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version,Font=big,Left=26,Top=22,ForeColor=blue,AutoSize=true});
+  var logo=Brand.Image(Px(40));
+  card.Disposed+=delegate{logo.Dispose();};
+  card.Controls.Add(new PictureBox{Image=logo,Left=28,Top=19,Width=40,Height=40,SizeMode=PictureBoxSizeMode.Zoom});
+  card.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version,Font=big,Left=80,Top=24,ForeColor=blue,AutoSize=true});
   card.Controls.Add(new Label{Text="Управление компьютерами Active Directory, подключение по RDP,\nмониторинг контроллеров домена и журнал действий.",Font=normal,Left=30,Top=80,ForeColor=ink,AutoSize=true});
   var msg=new Label{Text="",Font=normal,Left=30,Top=210,ForeColor=ink,Width=626,Height=70};
   var check=Btn("Проверить обновление",240,delegate{});
