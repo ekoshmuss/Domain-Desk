@@ -301,12 +301,10 @@ partial class Desk{
     Invalidate();
    }
   }
-  const int Duration=190;
   void Indicator(out int left,out int right){
    left=Edge(mode);right=Edge(mode+1);
    if(!clock.IsRunning)return;
-   double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/Duration);
-   double remaining=(1-t)*(1-t)*(1+2*t);
+   double remaining=1-SelectionProgress(clock);
    left+=(int)Math.Round((fromLeft-left)*remaining);
    right+=(int)Math.Round((fromRight-right)*remaining);
   }
@@ -326,7 +324,7 @@ partial class Desk{
    DoubleBuffered=true;Title=title.ToUpperInvariant();Choices=choices;BackColor=paper;Dock=DockStyle.Top;Height=Px(91);ResizeRedraw=true;
    Controls.Add(Find);Find.SizeChanged+=delegate{Fit();};
    slide.Tick+=delegate{
-    if(clock.ElapsedMilliseconds>=Duration)StopSlide();
+    if(clock.ElapsedMilliseconds>=SelectionDuration)StopSlide();
     Invalidate(new Rectangle(Px(start)-2,Height/2-Px(19),Px(seg)+4,Px(38)+2));
    };
   }

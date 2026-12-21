@@ -41,7 +41,23 @@ partial class Desk {
  }
  public static void TestHover(){
   int previous=zoomPercent;
-  try{SetZoom(100);using(var table=new HoverTable())table.Check();}
+  try{
+   SetZoom(100);using(var table=new HoverTable())table.Check();
+   foreach(int zoom in zoomSteps){
+    SetZoom(zoom);
+    using(var card=new LocalComputerCard()){
+     LayoutScale(card);
+     card.Display(new[]{"PC-TEST","192.0.2.12","Windows","Test CPU","16 ГБ"});
+     using(var frame=new System.Drawing.Bitmap(card.Width,card.Height))card.DrawToBitmap(frame,card.ClientRectangle);
+     foreach(Control c in card.Controls){
+      if(!card.ClientRectangle.Contains(c.Bounds))throw new Exception("Local card bounds "+zoom);
+      foreach(Control other in card.Controls)if(c!=other&&c is Label&&other is Label&&c.Bounds.IntersectsWith(other.Bounds))
+       throw new Exception("Local card overlap "+zoom);
+     }
+    }
+   }
+   Console.WriteLine("Local computer card at all zoom levels OK");
+  }
   finally{SetZoom(previous);}
   Console.WriteLine("Icon hover, rapid transitions, disabled actions and reset OK");
  }
@@ -68,8 +84,44 @@ partial class Desk {
    if(Start!=0||End!=2)throw new Exception("Short filter");
   }
  }
+ static int HighlightTop(Rail menu){
+  using(var frame=new System.Drawing.Bitmap(menu.Width,menu.Height)){
+   menu.DrawToBitmap(frame,menu.ClientRectangle);
+   for(int y=Px(88);y<Px(500);y++)
+    if(frame.GetPixel(menu.Width-Px(18),y).R>245)return y;
+  }
+  throw new Exception("Missing menu selection");
+ }
+ static void TestRail(Desk app){
+  var original=app.tabs;
+  try{
+   using(var pages=new Deck())
+   using(var menu=new Rail(app)){
+    app.tabs=pages;
+    foreach(int id in new[]{0,3,1,6})pages.Add(new Sheet("Раздел "+id){Tag=id});
+    pages.SelectedIndexChanged+=delegate{menu.MoveSelection();};
+    menu.Height=Px(780);menu.CreateControl();
+    foreach(int width in new[]{220,70}){
+     menu.Width=Px(width);
+     int first=HighlightTop(menu);
+     pages.SelectedIndex=3;
+     System.Threading.Thread.Sleep(75);
+     int middle=HighlightTop(menu);
+     pages.SelectedIndex=1;pages.SelectedIndex=3;
+     System.Threading.Thread.Sleep(220);Application.DoEvents();
+     int last=HighlightTop(menu);
+     if(Math.Abs(last-first-Px(153))>2||SystemInformation.IsMenuAnimationEnabled&&!(first<middle&&middle<last))
+      throw new Exception("Menu movement "+width);
+     pages.SelectedIndex=0;menu.Visible=false;menu.Visible=true;
+     if(HighlightTop(menu)!=first)throw new Exception("Menu reset");
+    }
+   }
+  }finally{app.tabs=original;}
+  Console.WriteLine("Expanded and compact menu, intermediate frame, rapid selection and reset OK");
+ }
  static void TestRefresh(){
   using(var app=new Desk(true)){
+   TestRail(app);
    int network=0,sessions=0;
    app.catalogReady=true;
    app.machines.Add(MachineRow("A","a.example.test","515"));

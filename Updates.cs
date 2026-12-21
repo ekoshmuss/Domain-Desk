@@ -178,12 +178,55 @@ partial class Desk {
   f.Shown+=delegate{reader.Focus();reader.Select(0,0);reader.ScrollToCaret();};
   f.Finish();return f;
  }
+ static string[] LocalComputerInfo(){
+  var data=new[]{"—","—","—","—","—"};
+  try{data[0]=Environment.MachineName;}catch(System.Security.SecurityException){}
+  try{
+   var adapters=System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+    .Where(n=>n.OperationalStatus==System.Net.NetworkInformation.OperationalStatus.Up&&n.NetworkInterfaceType!=System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+    .Select(n=>n.GetIPProperties()).OrderByDescending(p=>p.GatewayAddresses.Any(g=>g.Address.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork));
+   var addresses=adapters.SelectMany(p=>p.UnicastAddresses).Select(a=>a.Address)
+    .Where(ip=>ip.AddressFamily==System.Net.Sockets.AddressFamily.InterNetwork&&!IPAddress.IsLoopback(ip))
+    .Select(ip=>ip.ToString()).Distinct().ToArray();
+   data[1]=addresses.Length==0?"Нет подключения":String.Join("   ·   ",addresses);
+  }catch(System.Net.NetworkInformation.NetworkInformationException){}
+  var scope=new System.Management.ManagementScope(@"\\.\root\cimv2");
+  Action[] queries={
+   ()=>ReadWmi(scope,"SELECT Caption FROM Win32_OperatingSystem",r=>data[2]=r["Caption"].ToString().Trim()),
+   ()=>ReadWmi(scope,"SELECT Name FROM Win32_Processor",r=>data[3]=r["Name"].ToString().Trim()),
+   ()=>ReadWmi(scope,"SELECT TotalPhysicalMemory FROM Win32_ComputerSystem",r=>data[4]=(Convert.ToDouble(r["TotalPhysicalMemory"])/1073741824d).ToString("0.#")+" ГБ")
+  };
+  foreach(var query in queries)try{query();}catch(Exception){/* Local WMI providers can be restricted independently. */}
+  return data;
+ }
+ class LocalComputerCard:DialogCard{
+  readonly Label[] fields=new Label[5];
+  public LocalComputerCard(){
+   Name="LocalComputer";AccessibleName="Этот компьютер";
+   SetBounds(4,394,680,242);
+   Controls.Add(new Label{Text="\uE7F4",Font=symbol,ForeColor=blue,Left=25,Top=15,Width=32,Height=32,TextAlign=ContentAlignment.MiddleCenter});
+   Controls.Add(new Label{Text=AccessibleName,Font=big,ForeColor=blue,Left=66,Top=15,AutoSize=true});
+   string[] labels={"Имя компьютера","IPv4-адрес","Система","Процессор","Оперативная память"};
+   for(int i=0;i<labels.Length;i++){
+    int y=57+i*34;
+    Controls.Add(new Label{Text=labels[i],Top=y,Left=30,Width=185,Height=32,Font=normal,ForeColor=blue,TextAlign=ContentAlignment.MiddleLeft});
+    fields[i]=new Label{Text="…",AccessibleName=labels[i],Top=y,Left=218,Width=435,Height=32,Font=strong,ForeColor=ink,AutoEllipsis=true,UseMnemonic=false,TextAlign=ContentAlignment.MiddleLeft};
+    Controls.Add(fields[i]);
+    if(i>0)Controls.Add(new Panel{BackColor=pale,Top=y-1,Left=30,Width=620,Height=1});
+   }
+  }
+  public void Display(string[] values){
+   for(int i=0;i<fields.Length;i++)fields[i].Text=values[i];
+  }
+ }
  void AboutPage(){
-  var page=new Sheet("О приложении"){Tag=8,BackColor=paper};
+  var page=new Sheet("О приложении"){Tag=8,BackColor=paper,AutoScroll=true};
   tabs.Add(page);
   page.Controls.Add(new Label{Text="О ПРИЛОЖЕНИИ",Font=big,AutoSize=true,Left=0,Top=26,ForeColor=blue});
-  var card=new Panel{BackColor=Color.White,Left=4,Top=92,Width=680,Height=286};
+  var card=new DialogCard{Left=4,Top=92,Width=680,Height=286};
   page.Controls.Add(card);
+  var computer=new LocalComputerCard();
+  page.Controls.Add(computer);
   card.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version,Font=big,Left=26,Top=22,ForeColor=blue,AutoSize=true});
   card.Controls.Add(new Label{Text="Управление компьютерами Active Directory, подключение по RDP,\nмониторинг контроллеров домена и журнал действий.",Font=normal,Left=30,Top=80,ForeColor=ink,AutoSize=true});
   var msg=new Label{Text="",Font=normal,Left=30,Top=210,ForeColor=ink,Width=626,Height=70};
@@ -199,13 +242,31 @@ partial class Desk {
   page.Controls.Add(empty);
   Action filter=delegate{
    var query=find.Input.Text.Trim();
-   bool found=false;
-   foreach(Control child in card.Controls){
-    bool hit=query.Length>0&&child.Text.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
-    if(child is Label)child.BackColor=hit?pale:Color.White;
-    found|=hit;
+   page.AutoScrollPosition=Point.Empty;
+   int top=Px(92);
+   foreach(var tile in new DialogCard[]{card,computer}){
+    bool found=query.Length==0;
+    foreach(Control child in tile.Controls){
+     bool hit=query.Length>0&&child.Text.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
+     if(child is Label)child.BackColor=hit?pale:Color.White;
+     found|=hit;
+    }
+    tile.Visible=found;
+    if(found){tile.Top=top;top+=tile.Height+Px(16);}
    }
-   card.Visible=query.Length==0||found;empty.Visible=query.Length>0&&!found;
+   empty.Visible=top==Px(92);
+  };
+  bool loadingComputer=false;
+  page.VisibleChanged+=async delegate{
+   if(!page.Visible||loadingComputer||page.Disposing)return;
+   loadingComputer=true;
+   try{
+    var values=await Task.Run(()=>LocalComputerInfo());
+    if(page.IsDisposed||page.Disposing)return;
+    computer.Display(values);
+    if(find.Input.Text.Length>0)filter();
+   }catch(Exception){if(!computer.IsDisposed)computer.Display(Enumerable.Repeat("Нет данных",5).ToArray());}
+   finally{loadingComputer=false;}
   };
   find.Input.TextChanged+=delegate{filter();};msg.TextChanged+=delegate{filter();};
   check.Click+=async delegate{

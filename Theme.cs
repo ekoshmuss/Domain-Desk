@@ -293,8 +293,16 @@ partial class Desk {
   public Sheet SelectedTab{get{return selected<0?null:TabPages[selected];}set{SelectedIndex=TabPages.IndexOf(value);}}
   public void Add(Sheet page){page.Visible=false;TabPages.Add(page);Controls.Add(page);if(TabCount==1)SelectedIndex=0;}
  }
+ const int SelectionDuration=190;
+ static double SelectionProgress(System.Diagnostics.Stopwatch clock){
+  double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/SelectionDuration);
+  return t*t*(3-2*t);
+ }
  class Rail:Control{
   readonly IconHover exitFade;
+  readonly Timer selection=new Timer{Interval=15};
+  readonly System.Diagnostics.Stopwatch movement=new System.Diagnostics.Stopwatch();
+  double position=-1,origin;
   Desk app;int hover=-1;
   string[] icons={"\uE7F4","\uE716","\uE81C","\uE735","\uE77B","\uE713","\uE80F","\uE756","\uE946"};
 
@@ -302,6 +310,28 @@ partial class Desk {
    exitFade=new IconHover(this,Invalidate);
    app=owner;Width=208;Dock=DockStyle.Left;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;
    Cursor=Cursors.Default;AccessibleName="Навигация";TabStop=true;
+   selection.Tick+=delegate{
+    if(movement.ElapsedMilliseconds>=SelectionDuration)FinishSelection();
+    Invalidate(new Rectangle(0,Px(Y(0))-2,Width,Px(app.tabs.TabCount*Step)+4));
+   };
+   VisibleChanged+=delegate{if(!Visible)FinishSelection();};
+   Disposed+=delegate{selection.Dispose();};
+  }
+  void FinishSelection(){
+   selection.Stop();movement.Reset();position=app.tabs.SelectedIndex;
+  }
+  public void MoveSelection(){
+   if(position<0||!Visible||!IsHandleCreated||!SystemInformation.IsMenuAnimationEnabled)FinishSelection();
+   else{
+    // Continue from the last painted position even if several clicks arrive in one frame.
+    origin=position;movement.Restart();selection.Start();
+   }
+   Invalidate();
+  }
+  void DrawEntry(Graphics g,int index,int y,int width,bool full,Color color,bool clipped){
+   var tab=app.tabs.TabPages[index];
+   Txt(g,icons[(int)tab.Tag],symbol,color,full?17:10,y,full?31:width-20,Step-7,true,clipped);
+   if(full)Txt(g,tab.Text,strong,color,53,y,width-63,Step-7,false,clipped);
   }
 
   int Step{get{return Math.Min(51,Math.Max(30,(Dip(Height)-(Dip(Height)>660?282:201))/Math.Max(1,app.tabs.TabCount)));}}
@@ -317,12 +347,21 @@ partial class Desk {
    }
    Txt(g,"\uE700",symbol,Color.White,full?w-42:5,18,full?32:w-10,45,true);
    Box(g,Color.FromArgb(149,136,207),15,78,w-30,1,0);
+   int selected=app.tabs.SelectedIndex;
+   position=movement.IsRunning?origin+(selected-origin)*SelectionProgress(movement):selected;
+   int top=Y(0)+(int)Math.Round(position*Step),height=Step-7;
+   if(hover>=0&&hover<app.tabs.TabCount&&hover!=selected)
+    Box(g,Color.FromArgb(130,115,197),10,Y(hover),w-20,height,10);
+   if(selected>=0)Box(g,Color.White,10,top,w-20,height,10);
    for(int i=0;i<app.tabs.TabCount;i++){
-    int y=Y(i);bool on=app.tabs.SelectedIndex==i;
-    var tab=app.tabs.TabPages[i];var color=on?blue:Color.White;
-    if(on||hover==i)Box(g,on?Color.White:Color.FromArgb(130,115,197),10,y,w-20,Step-7,10);
-    Txt(g,icons[(int)tab.Tag],symbol,color,full?17:10,y,full?31:w-20,Step-7,true);
-    if(full)Txt(g,tab.Text,strong,color,53,y,w-63,Step-7);
+    int y=Y(i);
+    DrawEntry(g,i,y,w,full,y==top?blue:Color.White,false);
+    if(y!=top&&y<top+height&&y+height>top){
+     var saved=g.Save();
+     g.SetClip(new Rectangle(10,top,w-20,height),CombineMode.Intersect);
+     DrawEntry(g,i,y,w,full,blue,true);
+     g.Restore(saved);
+    }
    }
    if(full&&Height>660){
     Txt(g,"КОНТРОЛЛЕР",mini,pale,20,Height-164,w-35,19);
@@ -398,7 +437,7 @@ partial class Desk {
   footer.Controls.Add(status);footer.Controls.Add(indicator);
   heading=new Label{Dock=DockStyle.Top,Height=26,Font=mini,ForeColor=blue,TextAlign=ContentAlignment.MiddleRight};
   work.Controls.Add(tabs);work.Controls.Add(footer);Controls.Add(work);Controls.Add(rail);
-  tabs.SelectedIndexChanged+=delegate{rail.Invalidate();};
+  tabs.SelectedIndexChanged+=delegate{rail.MoveSelection();};
   SizeChanged+=delegate{SizeRail();};SizeRail();
  }
  protected override bool ProcessCmdKey(ref Message msg,Keys keys){
