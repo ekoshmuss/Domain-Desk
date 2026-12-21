@@ -8,7 +8,7 @@ partial class Desk {
   var sample=new SessionInfo();
   sample.Add(1,"Console",4,"offline");sample.Add(2,"Console",0,"online");
   if(sample.Active.Count!=1||!sample.Active.ContainsKey(2))throw new Exception("Active session filter");
-  if(ShadowControlArguments("pc.example.test",2)!="/v:pc.example.test /f /shadow:2 /control"||
+  if(ShadowControlArguments("pc.example.test",2)!="/v:pc.example.test /f /shadow:2 /control /noConsentPrompt"||
      RdpArguments("pc",null,false)!="/v:pc /f /prompt"||RdpArguments("pc",2,false)!="/v:pc /f /shadow:2")
    throw new Exception("RDP mode separation");
   foreach(int id in new[]{-1,0})try{ShadowControlArguments("pc",id);throw new Exception("Invalid session");}catch(ArgumentException){}

@@ -160,7 +160,7 @@ partial class Desk {
  }
  static string ShadowControlArguments(string target,int session){
   if(!Host(target)||session<=0)throw new ArgumentException("Неверный компьютер или сеанс.");
-  return "/v:"+target+" /f /shadow:"+session+" /control";
+  return "/v:"+target+" /f /shadow:"+session+" /control /noConsentPrompt";
  }
  static Popup ControlModes(string host){
   var f=new Popup("Управление RDP","\uE7F4",536,272);
@@ -172,7 +172,7 @@ partial class Desk {
   var shadow=Btn("Теневое управление",237,delegate{f.DialogResult=DialogResult.OK;});
   shadow.SetBounds(275,115,237,47);shadow.BackColor=aqua;f.Controls.Add(shadow);
   f.Caption("Вход по RDP. Локальный экран может заблокироваться.",28,170,229,78,normal,ink).TextAlign=System.Drawing.ContentAlignment.TopCenter;
-  f.Caption("Управление текущим сеансом с согласия пользователя. Он остаётся в системе.",279,170,229,86,normal,ink).TextAlign=System.Drawing.ContentAlignment.TopCenter;
+  f.Caption("Управление текущим сеансом без запроса согласия, согласно политике Windows.",279,170,229,86,normal,ink).TextAlign=System.Drawing.ContentAlignment.TopCenter;
   f.Finish();return f;
  }
  async Task Connect(string host,bool view){
@@ -226,7 +226,7 @@ partial class Desk {
       foreach(var pair in options)choices.Items.Add(pair.Key+"   /   "+pair.Value);
       choices.SelectedIndex=0;f.Controls.Add(choices);
       Tick consent=null;
-      if(shadow)f.Caption("Windows запросит согласие пользователя.",24,232,428,32,normal,ink);
+      if(shadow)f.Caption("Без запроса согласия, согласно политике Windows.",24,232,428,32,normal,ink);
       else{
        consent=new Tick{Left=24,Top=236,Width=428,Height=26,Text="Без запроса согласия",Checked=unattended,Enabled=WithConsent&&WithoutConsent};
        f.Controls.Add(consent);
@@ -249,7 +249,7 @@ partial class Desk {
    }
    Require(view?(Grant.View|(unattended?Grant.Unattended:Grant.Consent)):Grant.Control);
    Record("Запрос • "+mode,detail);Launch(args);
-   status.Text=shadow?"Запрос теневого управления отправлен. Ожидайте подтверждения в Windows.":view?"Просмотр запущен. При паузе дождитесь разблокировки экрана или завершения запроса UAC.":"Клиент запущен    "+label;
+   status.Text=shadow?"Запущен клиент теневого управления.":view?"Просмотр запущен. При паузе дождитесь разблокировки экрана или завершения запроса UAC.":"Клиент запущен    "+label;
    Record("Запуск mstsc • "+mode,detail);
   }catch(Exception e){string reason=DescribeConnectionError(e,target);Failure("Ошибка • "+mode,host+" • "+reason);}
   finally{tabs.Enabled=true;}
