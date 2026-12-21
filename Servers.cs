@@ -27,69 +27,91 @@ partial class Desk {
   serverList.SuspendLayout();
   while(serverList.Controls.Count>0)serverList.Controls[0].Dispose();
   serverList.Controls.Add(new Label{Text="НАСТРОЙКИ",Font=big,ForeColor=blue,Left=0,Top=26,AutoSize=true});
-  var count=new Label{Text="Серверы    "+servers.Count+" из "+Limit,ForeColor=ink,Font=normal,Left=242,Top=34,AutoSize=true};
-  serverList.Controls.Add(count);
+  AddZoomCard();
+  AddNetworkCard(266,"\uE968","Маршрутизация","Маршрут через шлюз к одному компьютеру или подсети на 30 минут.","Настроить маршрут",blue,RouteDialog);
+  AddNetworkCard(440,"\uE774","Временный IP-адрес","Второй IPv4 на этом компьютере на 15, 30 или 60 минут без смены шлюза.","Настроить IP-адрес",aqua,TemporaryIpDialog);
+  var group=new ProfileListCard(servers.Count);
+  serverList.Controls.Add(group);
   if(EditSettings){
    var add=Btn("+   Добавить сервер",198,delegate{OpenEditor(servers.Count);});
-   add.SetBounds(Dip(serverList.ClientSize.Width)-205,24,198,38);add.Anchor=AnchorStyles.Top|AnchorStyles.Right;
-   add.Enabled=servers.Count<Limit;add.BackColor=mint;serverList.Controls.Add(add);
+   add.SetBounds(452,17,198,36);
+   add.Enabled=servers.Count<Limit;add.BackColor=mint;group.Controls.Add(add);
   }
-  AddZoomCard();
-  AddNetworkCard(184,"\uE968","Маршрутизация","Через шлюз к ПК или подсети на 30 минут",blue,RouteDialog);
-  AddNetworkCard(280,"\uE774","Временный IP-адрес","Второй IPv4 на этом ПК без нового шлюза",aqua,TemporaryIpDialog);
-  const int listTop=376;
-  if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=listTop+23,Font=normal});
   for(int i=0;i<servers.Count;i++){
    int index=i;
    var row=new ServerLine(servers[i].Name);
-   row.SetBounds(0,listTop+i*73,Dip(serverList.ClientSize.Width)-5,63);
-   row.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
+   row.SetBounds(30,67+i*54,620,54);
    if(EditSettings){
     var pencil=(SoftButton)Btn("",35,delegate{OpenEditor(index);});
     var bin=(SoftButton)Btn("",35,async delegate{await DeleteServer(index);});
     pencil.AccessibleName="Изменить сервер";bin.AccessibleName="Удалить сервер";
     pencil.Glyph="\uE70F";bin.Glyph="\uE74D";pencil.BackColor=aqua;bin.BackColor=coral;
-    pencil.SetBounds(row.Width-106,12,35,35);bin.SetBounds(row.Width-59,12,35,35);
-    pencil.Anchor=bin.Anchor=AnchorStyles.Right|AnchorStyles.Top;
+    pencil.SetBounds(538,10,35,35);bin.SetBounds(585,10,35,35);
     row.Controls.AddRange(new Control[]{pencil,bin});
    }
-   serverList.Controls.Add(row);
+   group.Controls.Add(row);
   }
+  var empty=new Label{Text="Серверы ещё не добавлены",Font=normal,ForeColor=ink,AutoSize=true,Left=30,Top=80,Visible=servers.Count==0};
+  group.Controls.Add(empty);
   foreach(Control child in serverList.Controls)LayoutScale(child);
   var find=new FindBox{Left=Px(189),Top=Px(25)};
   serverList.Controls.Add(find);
-  count.AutoSize=false;count.Width=Px(165);count.Height=Px(26);
-  find.SizeChanged+=delegate{count.Visible=!find.Expanded;};
-  var lines=serverList.Controls.OfType<ServerLine>().ToArray();
-  var empty=new Label{Text="Серверы не найдены",Font=normal,ForeColor=blue,AutoSize=true,Left=Px(4),Top=Px(listTop+23),Visible=false};
-  serverList.Controls.Add(empty);
+  var lines=group.Controls.OfType<ServerLine>().ToArray();
+  var cards=serverList.Controls.OfType<SettingsCard>().Where(c=>c!=group).OrderBy(c=>c.Top).ToArray();
   find.Input.TextChanged+=delegate{
    serverList.SuspendLayout();serverList.AutoScrollPosition=Point.Empty;
-   int n=0;
-   for(int i=0;i<lines.Length;i++){
-    bool match=ServerMatches(servers[i],find.Input.Text);
-    lines[i].Visible=match;if(match)lines[i].Top=Px(listTop+73*n++);
+   string query=find.Input.Text.Trim();
+   int top=92,n=0;
+   foreach(var card in cards){
+    bool show=card.AccessibleName.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
+    card.Visible=show;
+    if(show){card.Top=Px(top);top+=174;}
    }
-   empty.Visible=lines.Length>0&&n==0;
+   group.Top=Px(top);
+   bool all=group.AccessibleName.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
+   for(int i=0;i<lines.Length;i++){
+    bool match=all||ServerMatches(servers[i],query);
+    lines[i].Visible=match;if(match)lines[i].Top=Px(67+54*n++);
+   }
+   group.Visible=all||n>0||top==92;
+   group.Height=Px(ProfileListCard.CardHeight(n));
+   empty.Text=query.Length==0?"Серверы ещё не добавлены":"Серверы не найдены";
+   empty.Visible=n==0;
    serverList.ResumeLayout();
   };
   serverList.ResumeLayout();
  }
- class ZoomCard:Panel{
-  public ZoomCard(){DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.White;}
-  protected override void OnPaint(PaintEventArgs e){
-   var g=Canvas(e.Graphics);int w=Dip(Width)-4;
-   g.Clear(paper);Shadow(g,0,0,w,78,14);Box(g,Color.White,0,0,w,78,14);
-   Txt(g,"\uE71E",symbol,blue,15,0,36,78,true);
-   Txt(g,"Масштаб интерфейса",strong,ink,62,9,w-400,29);
-   Txt(g,"Текст, значки и окна DomainDesk",mini,ink,62,36,w-400,27);
+ class SettingsCard:DialogCard{
+  public SettingsCard(int top,string glyph,string title,string hint){
+   SetBounds(4,top,680,158);AccessibleName=title;
+   Controls.Add(new Label{Text=glyph,Font=symbol,ForeColor=blue,Left=25,Top=15,Width=32,Height=32,TextAlign=ContentAlignment.MiddleCenter});
+   Controls.Add(new Label{Text=title,Font=big,ForeColor=blue,Left=66,Top=15,AutoSize=true});
+   if(hint!=null)Controls.Add(new Label{Text=hint,Font=normal,ForeColor=ink,Left=30,Top=55,Width=620,Height=42});
   }
+ }
+ class ProfileListCard:SettingsCard{
+  public static int CardHeight(int count){return 82+Math.Max(1,count)*54;}
+  public ProfileListCard(int count):base(614,"\uE968","Серверы    "+count+" из "+Limit,null){Height=CardHeight(count);}
+ }
+ class ZoomCard:SettingsCard{
+  public ZoomCard():base(92,"\uE71E","Масштаб интерфейса","Размер текста, значков и окон DomainDesk."){}
+ }
+ class NetworkCard:SettingsCard{
+  public NetworkCard(int top,string glyph,string title,string hint):base(top,glyph,title,hint){}
+ }
+ void AddNetworkCard(int top,string glyph,string title,string hint,string action,Color color,Action show){
+  var card=new NetworkCard(top,glyph,title,hint);
+  var open=Btn(action,240,delegate{show();});
+  open.AccessibleName=title;open.BackColor=color;
+  open.SetBounds(30,99,240,36);
+  card.Controls.Add(open);
+  serverList.Controls.Add(card);
  }
  static string ZoomCaption(int value){
   return value==0?"Авто ("+(autoDensity*100).ToString("0.#")+" %)":value+" %";
  }
  void AddZoomCard(){
-  var card=new ZoomCard{Left=0,Top=88,Height=84,Width=Math.Max(650,Dip(serverList.ClientSize.Width)-5)};
+  var card=new ZoomCard();
   int selected=zoomPercent;
   var pick=Btn(ZoomCaption(selected)+"  ▾",163,delegate{});
   pick.AccessibleName="Масштаб интерфейса";pick.BackColor=blue;
@@ -116,20 +138,17 @@ partial class Desk {
    menu.Closed+=delegate{if(!pick.IsDisposed)pick.BeginInvoke(new Action(menu.Dispose));};
    menu.Show(pick,new Point(0,pick.Height));
   };
-  pick.SetBounds(card.Width-330,20,163,38);apply.SetBounds(card.Width-154,20,131,38);
+  pick.SetBounds(30,99,240,36);apply.SetBounds(286,99,164,36);
   card.Controls.AddRange(new Control[]{pick,apply});
-  pick.Anchor=apply.Anchor=AnchorStyles.Top|AnchorStyles.Right;
   serverList.Controls.Add(card);
-  card.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Right;
  }
  class ServerLine:Panel{
   string title;
   public ServerLine(string name){title=name;AccessibleName=name;DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.White;}
   protected override void OnPaint(PaintEventArgs e){
-   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(paper);
-   Shadow(g,0,0,Width-3,Height-4,14);Box(g,Color.White,0,0,Width-3,Height-4,14);
-   Txt(g,"\uE968",symbol,blue,15,0,36,Height-4,true);
-   Txt(g,title,strong,ink,62,0,Width-188,Height-4);
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(Color.White);
+   Box(g,pale,0,0,Width,1,0);
+   Txt(g,title,strong,ink,0,0,Width-100,Height);
   }
  }
  async Task DeleteServer(int i){

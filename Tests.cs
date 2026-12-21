@@ -469,12 +469,20 @@ partial class Desk {
      sample.Shown+=delegate{
       sample.tabs.SelectedTab=sample.serverPage;
       var zoom=System.Linq.Enumerable.First(System.Linq.Enumerable.OfType<ZoomCard>(sample.serverList.Controls));
+      if(percent==90&&Environment.GetEnvironmentVariable("DD_PREVIEW_SETTINGS")=="1"){
+       using(var settingsPreview=new System.Drawing.Bitmap(Px(700),Px(990))){
+        using(var g=System.Drawing.Graphics.FromImage(settingsPreview))g.Clear(paper);
+        foreach(Control part in sample.serverList.Controls)if(part.Visible)part.DrawToBitmap(settingsPreview,part.Bounds);
+        settingsPreview.Save("preview-settings.png");
+       }
+      }
       var cards=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<NetworkCard>(sample.serverList.Controls));
       if(cards.Length!=2||cards[0].Bounds.IntersectsWith(cards[1].Bounds))throw new Exception("Network cards "+percent);
       foreach(var card in cards){
        if(zoom.Bounds.IntersectsWith(card.Bounds)||!card.ClientRectangle.Contains(card.Controls[0].Bounds))throw new Exception("Network card layout "+percent);
-       foreach(var line in System.Linq.Enumerable.OfType<ServerLine>(sample.serverList.Controls))
-        if(line.Bounds.IntersectsWith(card.Bounds))throw new Exception("Network card overlap "+percent);
+       var profiles=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<ProfileListCard>(sample.serverList.Controls));
+       if(profiles.Bounds.IntersectsWith(card.Bounds)||card.Width!=profiles.Width||zoom.Width!=card.Width)throw new Exception("Settings column "+percent);
+       foreach(Control child in profiles.Controls)if(!profiles.ClientRectangle.Contains(child.Bounds))throw new Exception("Server list bounds "+percent);
       }
       foreach(System.Windows.Forms.Control button in zoom.Controls)
        if(button.Left<0||button.Right>zoom.Width||button.Bottom>zoom.Height||!button.Visible)throw new Exception("Zoom controls "+percent);
@@ -491,7 +499,8 @@ partial class Desk {
     var handle=f.tabs.Handle;
     f.ShowServerList();
     int rows=0;
-    foreach(System.Windows.Forms.Control control in f.serverList.Controls)if(control is ServerLine)rows++;
+    var group=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<ProfileListCard>(f.serverList.Controls));
+    foreach(System.Windows.Forms.Control control in group.Controls)if(control is ServerLine)rows++;
     if(rows!=5||f.fullEditor!=null)throw new Exception("Compact profiles");
     f.OpenEditor(1);
     if(f.fullEditor==null||f.editIndex!=1)throw new Exception("Edit server");
