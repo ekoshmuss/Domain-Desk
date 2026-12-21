@@ -42,7 +42,7 @@ partial class Setup {
   }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Runtime.InteropServices.COMException){}
  }
  static void InstallForComputer(bool start,bool desktop){
-  Elevate("--machine-install-"+((start?1:0)+(desktop?2:0)));
+  Elevate("--machine-install-"+((start?1:0)+(desktop?2:0))+":"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(home)));
   RemoveLegacy();
  }
  static int Upgrade(int pid){

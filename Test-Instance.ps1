@@ -30,7 +30,7 @@ try{
  $code=$code.Remove($i,$j-$i).Insert($i,$fixture).Replace("Local\DomainDesk.","Local\DomainDesk.Test."+$root.Name+".")
  Set-Content "$root\Desk.cs" $code -Encoding utf8
  $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
- & $csc /nologo /target:winexe /platform:x64 /out:"$root\DomainDeskTest.exe" /r:System.Runtime.Serialization.dll /r:System.Management.dll /r:System.Security.dll /r:System.DirectoryServices.dll "$root\Desk.cs" Profile.cs DirectoryUsers.cs Login.cs Main.cs Resolver.cs Controllers.cs Accounts.cs Status.cs Theme.cs Table.cs SettingsTheme.cs Monitoring.cs ServerTile.cs Dashboard.cs Commands.cs MacCache.cs Servers.cs Updates.cs Agreement.cs Version.cs
+ & $csc /nologo /target:winexe /platform:x64 /out:"$root\DomainDeskTest.exe" /r:System.Runtime.Serialization.dll /r:System.Management.dll /r:System.Security.dll /r:System.DirectoryServices.dll "$root\Desk.cs" Profile.cs DirectoryUsers.cs Login.cs Main.cs Resolver.cs Controllers.cs Accounts.cs Status.cs Theme.cs Table.cs SettingsTheme.cs Monitoring.cs ServerTile.cs Dashboard.cs Commands.cs MacCache.cs Servers.cs Updates.cs Agreement.cs Locations.cs Version.cs
  if($LASTEXITCODE){throw 'Test build failed'}
  $p=Start-Process -FilePath "$root\DomainDeskTest.exe" -PassThru -Wait -WindowStyle Hidden
  if($p.ExitCode){throw "Instance test failed $($p.ExitCode)"}

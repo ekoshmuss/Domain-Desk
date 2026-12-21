@@ -93,7 +93,7 @@ partial class Desk {
   var apply=Btn("Применить",131,delegate{
    if(selected==zoomPercent||!tabs.Enabled)return;
    try{
-    Microsoft.Win32.Registry.SetValue(zoomKey,"InterfacePercent",selected,Microsoft.Win32.RegistryValueKind.DWord);
+    Microsoft.Win32.Registry.SetValue(profileKey,"InterfacePercent",selected,Microsoft.Win32.RegistryValueKind.DWord);
    }catch(Exception ex){Failure("Масштаб не сохранён",ex.Message);return;}
    zoomMaximized=WindowState==FormWindowState.Maximized;
    zoomBounds=zoomMaximized?RestoreBounds:Bounds;
@@ -166,11 +166,6 @@ partial class Desk {
   var fields=new ServerForm();
   form.Controls.AddRange(new Control[]{back,title,card,fields});
   string[] values={item.Title??item.Name,item.Domain,item.Address,item.Login,"",item.Dns};
-  if(fresh&&servers.Count==0){
-   using(var hints=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\DomainDesk")){
-    if(hints!=null){values[1]=hints.GetValue("SuggestedDomain","").ToString();values[2]=hints.GetValue("SuggestedController","").ToString();}
-   }
-  }
   string[] labels={"Название сервера *","Домен Active Directory","Контроллер · IP или DNS-имя","Доменная учётная запись","Пароль доменной учётной записи","Резервный DNS · IPv4"};
   string[] glyphs={"\uE968","\uE774","\uE839","\uE77B","\uE72E","\uE701"};
   var inputs=new TextBox[6];

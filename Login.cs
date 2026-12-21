@@ -77,8 +77,11 @@ partial class Desk {
  static bool Login(){
   bool create=!File.Exists(config);
   if(!create&&ResumeLogin()){Record("Вход",localName+" • сохранённый вход");return true;}
-  using(var f=new AccessWindow(create?(File.Exists(legacy)?AccessMode.Migrate:AccessMode.Create):AccessMode.Login))
+  using(var f=new AccessWindow(InitialMode(config,legacy)))
    return f.ShowDialog()==DialogResult.OK;
+ }
+ static AccessMode InitialMode(string accountPath,string legacyPath){
+  return File.Exists(accountPath)?AccessMode.Login:File.Exists(legacyPath)?AccessMode.Migrate:AccessMode.Create;
  }
  enum AccessMode{Login,Create,Migrate,Reset,Code}
  class EntryField:Panel{
@@ -138,7 +141,8 @@ partial class Desk {
    bool reset=page==AccessMode.Reset,first=page==AccessMode.Create,signin=page==AccessMode.Login;
    string[] titles={"Вход в DomainDesk","Первый администратор","Перенос профиля","Сброс пароля","Код восстановления"};
    string[] subtitles={"Используйте логин и пароль приложения.","Создайте главную учётную запись с полным доступом к DomainDesk.","Задайте логин и введите прежний пароль приложения.","Введите личный код. Если кода нет, обратитесь к администратору DomainDesk.","Сохраните этот код отдельно от компьютера. Он понадобится для сброса пароля и больше не будет показан."};
-   Caption(titles[(int)page],26,39,big,blue);Caption(subtitles[(int)page],70,56,normal,ink);
+   Caption(titles[(int)page],26,39,big,blue).Width=390;
+   Caption(subtitles[(int)page],70,signin?32:56,normal,ink);
    y=signin?109:130;
    if(page==AccessMode.Code){
     code=Field("Личный код  •  "+name,"\uE8D7",false);code.ReadOnly=true;code.Text=token;

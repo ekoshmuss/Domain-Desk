@@ -12,7 +12,7 @@ using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 
 partial class Desk : Form {
- static readonly string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DomainDesk");
+ static readonly string folder=Locations.Current(Locations.Root);
  static readonly string log=Path.Combine(folder,"events.tsv"), stars=Path.Combine(folder,"favorites.txt");
  static readonly string account=WindowsIdentity.GetCurrent().Name;
  static readonly Color blue=Color.FromArgb(111,96,184);

@@ -6,6 +6,15 @@ $bf=[Reflection.BindingFlags]'NonPublic,Static'
 $version=$t.Assembly.GetName().Version.ToString(3)
 $file=(Resolve-Path .\DomainDesk-Setup.exe).Path
 $bytes=[IO.File]::ReadAllBytes($file)
+$package=[Reflection.Assembly]::Load($bytes)
+if(($package.GetManifestResourceNames() -join ',') -ne 'DomainDesk.exe'){throw 'Unexpected installer payload'}
+$stream=$package.GetManifestResourceStream('DomainDesk.exe')
+try{
+ $hash=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($stream)).Replace('-','')
+ if($hash -ne (Get-FileHash .\DomainDesk.exe).Hash){throw 'Unexpected embedded executable'}
+}finally{$stream.Dispose()}
+if($t.Assembly.GetManifestResourceNames().Length -gt 0 -or $t.Assembly.GetType('Tests') -or $t.Assembly.GetType('PreviewApp')){throw 'Unexpected application payload'}
+'Payload contains production DomainDesk.exe only'
 $sig=[IO.File]::ReadAllBytes("$file.sig")
 $json=[Text.Encoding]::UTF8.GetBytes(('{"tag_name":"v'+$version+'"}'))
 $r=$t.GetMethod('ParseRelease',$bf).Invoke($null,(,$json))

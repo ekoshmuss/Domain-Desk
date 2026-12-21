@@ -7,7 +7,7 @@ using System.Linq;
 partial class Desk {
  static readonly Color paper=Color.FromArgb(245,243,254),ink=Color.FromArgb(51,45,101),lav=Color.FromArgb(154,137,230),aqua=Color.FromArgb(17,193,189),mint=Color.FromArgb(103,205,123),coral=Color.FromArgb(247,107,100),pale=Color.FromArgb(233,229,251);
  static readonly int[] zoomSteps={90,100,110,115,120,125,130,135,140,150,160,175,200};
- const string zoomKey=@"HKEY_CURRENT_USER\Software\DomainDesk";
+ static string profileKey{get{return @"HKEY_CURRENT_USER\Software\DomainDesk"+(folder==Locations.Root?"":@"\Profiles\"+System.IO.Path.GetFileName(folder));}}
  static int ValidZoom(int value,Size area){
   return zoomSteps.Contains(value)&&956*value<=area.Width*100&&600*value<=area.Height*100?value:0;
  }
@@ -15,7 +15,7 @@ partial class Desk {
 #if !PREVIEW
   try{
    int value;
-   if(Int32.TryParse(Convert.ToString(Microsoft.Win32.Registry.GetValue(zoomKey,"InterfacePercent",0)),out value))
+   if(Int32.TryParse(Convert.ToString(Microsoft.Win32.Registry.GetValue(profileKey,"InterfacePercent",0)),out value))
     return ValidZoom(value,Screen.FromPoint(Cursor.Position).WorkingArea.Size);
   }catch(System.Security.SecurityException){}catch(UnauthorizedAccessException){}catch(System.IO.IOException){}
 #endif

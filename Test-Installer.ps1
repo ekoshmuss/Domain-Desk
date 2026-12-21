@@ -15,7 +15,7 @@ partial class Setup{
   if(Path.GetDirectoryName(link)!=home.TrimEnd('\\')||Path.GetDirectoryName(desktopLink)!=home.TrimEnd('\\')||!key.EndsWith("$($test.Name)"))throw new Exception("Isolation");
   Application.EnableVisualStyles();
   if(!Boolean.Parse("$FilesOnly")){
-  using(var form=new Wizard()){
+  using(var form=new Wizard(true)){
    form.Opacity=0;form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new System.Drawing.Point(-6000,-6000);
    form.Show();
    var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
@@ -32,7 +32,18 @@ partial class Setup{
    agree.Checked=true;
    if(!next.Visible||!next.Enabled||!next.Parent.ClientRectangle.Contains(next.Bounds))throw new Exception("Agreement next");
    next.PerformClick();
+   if(next.Enabled||!element("pathBox").Visible||!element("fresh").Visible)throw new Exception("Profile choice");
+   ((RadioButton)element("keep")).Checked=true;
+   if(!next.Enabled)throw new Exception("Profile option");
+   next.PerformClick();
    if(!element("desktop").Visible)throw new Exception("Shortcut page");
+   foreach(int step in new[]{0,1,2,3,4}){
+    typeof(Wizard).GetMethod("ShowStep",flags).Invoke(form,new object[]{step});
+    foreach(Control a in form.Controls)if(a.Visible){
+     if(!form.ClientRectangle.Contains(a.Bounds))throw new Exception("Clipped control "+step);
+     foreach(Control b in form.Controls)if(b.Visible&&a!=b&&a.Bounds.IntersectsWith(b.Bounds))throw new Exception("Overlap "+step+" "+a.Text);
+    }
+   }
    form.Close();
   }
   Console.WriteLine("Agreement, navigation and acceptance OK");
@@ -59,6 +70,13 @@ partial class Setup{
    }
   }
   Console.WriteLine("Installer and all shortcut choices OK");
+  string original=home;
+  home=Destination(Path.Combine(original,"Программы для теста","Мой DomainDesk"));
+  InstallForComputer(true,true);
+  if(!File.Exists(exe)||!File.Exists(remove)||Locations.Installed(machine,key,original)!=home)throw new Exception("Custom path");
+  if(!String.Equals((string)ws.CreateShortcut(link).TargetPath,exe,StringComparison.OrdinalIgnoreCase))throw new Exception("Custom link");
+  foreach(string bad in new[]{"relative","C:\\","..\\program"})try{Destination(bad);throw new Exception("Invalid path accepted");}catch(IOException){}
+  Console.WriteLine("Custom path, spaces, Cyrillic, registration, shortcuts and invalid paths OK");
  }
  class Entry{[STAThread]public static void Main(){try{TestMain();}catch(Exception ex){Console.Error.WriteLine(ex);Environment.ExitCode=1;}}}
 }
@@ -66,7 +84,7 @@ partial class Setup{
  $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
  $src=(Get-Content "$test\Setup.cs" -Raw).Replace('static int Main(string[] args)','static int Unused(string[] args)')
  Set-Content "$test\Setup.cs" $src
- & $csc /nologo /out:"$test\Test.exe" /resource:DomainDesk.exe,DomainDesk.exe /r:Microsoft.CSharp.dll "$test\Setup.cs" "$test\Wizard.cs" "$test\Entry.cs" Upgrade.cs Agreement.cs Version.cs
+ & $csc /nologo /define:WIZARD_TEST /out:"$test\Test.exe" /resource:DomainDesk.exe,DomainDesk.exe /r:Microsoft.CSharp.dll "$test\Setup.cs" "$test\Wizard.cs" "$test\Entry.cs" Upgrade.cs Agreement.cs Locations.cs Version.cs
  if($LASTEXITCODE){throw 'Compile'}
  & "$test\Test.exe"
  if($LASTEXITCODE){throw 'Test'}

@@ -13,7 +13,8 @@ partial class Setup {
   if(!create&&!File.Exists(path))return;
   dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
   dynamic sc=shell.CreateShortcut(path);
-  if(File.Exists(path)&&!String.Equals(sc.TargetPath,exe,StringComparison.OrdinalIgnoreCase)){
+  if(File.Exists(path)&&!String.Equals(sc.TargetPath,exe,StringComparison.OrdinalIgnoreCase)&&
+     !String.Equals(sc.TargetPath,Path.Combine(originalHome,"DomainDesk.exe"),StringComparison.OrdinalIgnoreCase)){
    if(create)throw new IOException("Имя ярлыка уже занято другим приложением. "+path);
    return;
   }
@@ -60,9 +61,18 @@ partial class Setup {
   }
  }
  class Wizard:Form {
+#if WIZARD_TEST
+  protected override bool ShowWithoutActivation{get{return true;}}
+#endif
   static readonly Color purple=Color.FromArgb(111,96,184),ink=Color.FromArgb(73,63,134),lavender=Color.FromArgb(245,243,254),green=Color.FromArgb(42,175,113);
-  static readonly Font text=new Font("Segoe UI",10),bold=new Font("Segoe UI",10,FontStyle.Bold),heading=new Font("Segoe UI",17,FontStyle.Bold);
-  readonly string[] steps={"Приветствие","Соглашение","Ярлыки","Завершение"};
+  static readonly Font text=new Font("Segoe UI",14,GraphicsUnit.Pixel),bold=new Font("Segoe UI",14,FontStyle.Bold,GraphicsUnit.Pixel),heading=new Font("Segoe UI",22,FontStyle.Bold,GraphicsUnit.Pixel);
+  readonly string[] steps={"Приветствие","Соглашение","Папка установки","Ярлыки","Завершение"};
+  readonly TextBox destination=new TextBox{BorderStyle=BorderStyle.None,AccessibleName="Папка установки",Font=text,ForeColor=ink};
+  readonly Panel pathBox=new Panel{BackColor=Color.White};
+  readonly Button browse=new StepButton{Text="Обзор…",BackColor=purple,ForeColor=Color.White};
+  readonly RadioButton fresh=new RadioButton{Text="Новый профиль — создать администратора",Font=bold};
+  readonly RadioButton keep=new RadioButton{Text="Использовать сохранённый профиль",Font=bold};
+  readonly bool existing;
   readonly Label title=new Label(),body=new Label(),hint=new Label();
   readonly Panel agreement=new Panel{AutoScroll=true,BackColor=Color.White};
   readonly RichTextBox terms=Agreement.Reader(text,ink,purple);
@@ -84,7 +94,7 @@ partial class Setup {
    }
   }
   public static bool Prompt(bool removeApp,string message){
-   using(var form=new Form{Text="DomainDesk",Font=text,BackColor=lavender,ForeColor=ink,FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(498,262),StartPosition=FormStartPosition.CenterScreen}){
+   using(var form=new Form{Text="DomainDesk",AutoScaleMode=AutoScaleMode.None,Font=text,BackColor=lavender,ForeColor=ink,FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(498,262),StartPosition=FormStartPosition.CenterScreen}){
     var head=new Label{Text=removeApp?"Удалить DomainDesk?":"Ошибка установки",Font=bold,ForeColor=Color.White,BackColor=purple,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(23,0,0,0),Dock=DockStyle.Top,Height=55};
     var panel=new Panel{Left=23,Top=75,Width=452,Height=100,AutoScroll=true};
     panel.Controls.Add(new Label{Text=message,UseMnemonic=false,AutoSize=true,MaximumSize=new Size(425,0)});
@@ -100,36 +110,68 @@ partial class Setup {
     return form.ShowDialog()==DialogResult.Yes;
    }
   }
-  public Wizard(){
+  public Wizard():this(Locations.HasData(Locations.Root)){}
+  public Wizard(bool hasData){
+   existing=hasData;
+   AutoScaleMode=AutoScaleMode.None;
    Text="Установка DomainDesk "+BuildInfo.Version;ClientSize=new Size(756,465);
    Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
    BackColor=lavender;ForeColor=ink;Font=text;DoubleBuffered=true;StartPosition=FormStartPosition.CenterScreen;
    FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
-   title.Font=heading;title.SetBounds(247,39,492,48);body.SetBounds(250,103,460,194);
+   title.Font=heading;title.SetBounds(247,29,492,46);body.SetBounds(250,91,462,165);
    hint.SetBounds(250,301,460,74);hint.ForeColor=purple;
    foreach(var item in new[]{title,body,hint}){item.UseMnemonic=false;Controls.Add(item);}
-   agreement.SetBounds(250,98,462,193);
+   agreement.SetBounds(250,84,462,201);
    agreement.Padding=new Padding(12,10,6,10);terms.Dock=DockStyle.Fill;
    agreement.Controls.Add(terms);Controls.Add(agreement);
    navigation.SetBounds(238,378,492,80);Controls.Add(navigation);
+   pathBox.SetBounds(250,126,340,40);destination.SetBounds(12,10,316,20);
+   destination.Text=originalHome;pathBox.Controls.Add(destination);
+   browse.SetBounds(600,126,112,40);
+   browse.Click+=delegate{
+    using(var picker=new FolderBrowserDialog{Description="Выберите папку для DomainDesk",ShowNewFolderButton=true}){
+     if(Directory.Exists(destination.Text))picker.SelectedPath=destination.Text;
+     if(picker.ShowDialog(this)!=DialogResult.OK)return;
+     string path=picker.SelectedPath;
+     if(!Same(path,originalHome)&&!String.Equals(Path.GetFileName(path),"DomainDesk",StringComparison.OrdinalIgnoreCase)){
+      try{if(path.Length<=3||Directory.GetFileSystemEntries(path).Length!=0)path=Path.Combine(path,"DomainDesk");}
+      catch(UnauthorizedAccessException){path=Path.Combine(path,"DomainDesk");}
+      catch(IOException ex){Prompt(false,ex.Message);return;}
+     }
+     destination.Text=path;destination.Select(path.Length,0);destination.ScrollToCaret();
+    }
+   };
+   fresh.SetBounds(250,185,462,36);keep.SetBounds(250,228,462,36);
+   fresh.Checked=!existing;
+   fresh.CheckedChanged+=delegate{if(step==2)UpdateProfile();};
+   keep.CheckedChanged+=delegate{if(step==2)UpdateProfile();};
+   Controls.AddRange(new Control[]{pathBox,browse,fresh,keep});
    agree.Text="Я принимаю условия пользовательского соглашения";
    start.Text="В меню «Пуск»";desktop.Text="На рабочем столе";launch.Text="Запустить DomainDesk";
    start.Checked=File.Exists(exe)?File.Exists(link):!LegacyInstalled||LegacyShortcut(legacyLink);desktop.Checked=File.Exists(exe)?File.Exists(desktopLink):LegacyShortcut(legacyDesktop);launch.Checked=true;
    foreach(var item in new[]{agree,start,desktop,launch}){
-    item.SetBounds(250,item==agree?296:item==desktop?219:171,466,38);item.Font=bold;Controls.Add(item);
+    item.SetBounds(250,item==agree?291:item==desktop?216:item==launch?195:166,466,36);item.Font=bold;Controls.Add(item);
    }
    agree.CheckedChanged+=delegate{if(step==1)UpdateAgreement();};
    cancel.Text="Отмена";back.Text="Назад";cancel.SetBounds(6,17,104,42);back.SetBounds(212,17,108,42);next.SetBounds(333,17,142,42);
    foreach(var b in new[]{cancel,back,next}){b.BackColor=Color.White;b.ForeColor=purple;navigation.Controls.Add(b);}
    next.ForeColor=Color.White;cancel.Click+=delegate{Close();};back.Click+=delegate{ShowStep(step-1);};
    next.Click+=delegate{
-    if(step==3){if(launch.Checked)try{Restart();}catch(Exception e){hint.Text=e.Message;return;}Close();return;}
+    if(step==4){if(launch.Checked)try{Restart();}catch(Exception e){Prompt(false,e.Message);return;}Close();return;}
     if(step==1&&!agree.Checked)return;
     if(step==2){
+     if(!fresh.Checked&&!keep.Checked)return;
+     try{home=Destination(destination.Text);}
+     catch(Exception e){Prompt(false,e.Message);destination.Focus();return;}
+    }
+    if(step==3){
      if(!agree.Checked){ShowStep(1);return;}
      Enabled=false;UseWaitCursor=true;
-     try{InstallForComputer(start.Checked,desktop.Checked);}
-     catch(Exception e){hint.ForeColor=Color.Firebrick;hint.Text="Закройте DomainDesk и повторите установку. "+e.Message;return;}
+     try{
+      InstallForComputer(start.Checked,desktop.Checked);
+      if(existing&&fresh.Checked)Locations.StartNew(Locations.Root);
+     }
+     catch(Exception e){Enabled=true;UseWaitCursor=false;Prompt(false,e.Message);return;}
      finally{Enabled=true;UseWaitCursor=false;}
     }
     ShowStep(step+1);
@@ -140,22 +182,31 @@ partial class Setup {
    next.Enabled=agree.Checked;
    hint.Text=agree.Checked?"Условия приняты. Нажмите «Далее».":"Для продолжения примите условия соглашения.";
   }
+  void UpdateProfile(){
+   next.Enabled=fresh.Checked||keep.Checked;
+   hint.Text=!existing?"При первом запуске создайте администратора DomainDesk. Затем добавьте сервер и пользователей.":
+    fresh.Checked?"Прежние данные останутся отдельно. Новый профиль начнётся без пользователей, серверов и сохранённого входа.":
+    keep.Checked?"Сохранятся пользователи, настройки серверов, журнал и избранное.":"На этом компьютере найден профиль текущего пользователя Windows. Выберите вариант для первого запуска.";
+  }
   void ShowStep(int page){
    SuspendLayout();step=page;
-   agree.Visible=step==1;start.Visible=desktop.Visible=step==2;launch.Visible=step==3;
-   back.Visible=step==1||step==2;cancel.Visible=step!=3;next.Enabled=step!=1||agree.Checked;
-   next.Text=step==3?"Готово":step==2?"Установить":"Далее  ›";next.BackColor=step==3?green:purple;
-   title.Text=new[]{"Добро пожаловать в DomainDesk","Пользовательское соглашение","Где создать ярлыки?","Установка завершена"}[step];
+   agree.Visible=step==1;start.Visible=desktop.Visible=step==3;launch.Visible=step==4;
+   pathBox.Visible=browse.Visible=step==2;fresh.Visible=keep.Visible=step==2&&existing;
+   back.Visible=step>0&&step<4;cancel.Visible=step!=4;next.Enabled=step!=1||agree.Checked;
+   next.Text=step==4?"Готово":step==3?"Установить":"Далее  ›";next.BackColor=step==4?green:purple;
+   title.Text=new[]{"Добро пожаловать в DomainDesk",Agreement.Title,"Папка установки","Где создать ярлыки?","Установка завершена"}[step];
    agreement.Visible=step==1;body.Visible=step!=1;
-   body.Height=step==0?165:65;
-   hint.Top=step==1?342:step==0?278:step==3?242:280;hint.Height=373-hint.Top;hint.ForeColor=purple;
+   body.Height=step==0?165:step==2?30:step==4?92:65;
+   hint.Top=step==1?332:step==4?255:280;hint.Height=370-hint.Top;hint.ForeColor=purple;
    if(step==0){
     body.Text="Версия "+BuildInfo.Version+"    •    Год выпуска "+releaseYear+"\r\n\r\nМастер установит DomainDesk для всех пользователей компьютера. Windows запросит права администратора. Настройки каждого пользователя хранятся отдельно.";
-    hint.Text="Перед установкой закройте DomainDesk. Существующие настройки и учётные записи сохранятся.";
+    hint.Text="Перед установкой закройте DomainDesk. Папку установки можно изменить на следующем этапе.";
    }else if(step==1){
     terms.Select(0,0);terms.ScrollToCaret();
     agreement.AutoScrollPosition=Point.Empty;UpdateAgreement();
    }else if(step==2){
+    body.Text="Введите полный путь или выберите папку.";UpdateProfile();
+   }else if(step==3){
     body.Text="Ярлыки будут доступны всем пользователям компьютера. Можно выбрать оба варианта.";
     hint.Text="Папка установки\r\n"+home;
    }else{
@@ -163,16 +214,16 @@ partial class Setup {
     hint.Text="Чтобы получить новую версию, откройте «О приложении» и нажмите «Проверить обновление».";
    }
    ResumeLayout();Invalidate();
-   ActiveControl=step==1?(Control)agree:step==2?start:(Control)next;
+   ActiveControl=step==1?(Control)agree:step==2?destination:step==3?(Control)start:next;
   }
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
    using(var b=new SolidBrush(purple))g.FillRectangle(b,0,0,211,Height);
-   using(var logo=new Font("Segoe UI",16,FontStyle.Bold))g.DrawString("DomainDesk",logo,Brushes.White,25,39);
+   using(var logo=new Font("Segoe UI",22,FontStyle.Bold,GraphicsUnit.Pixel))g.DrawString("DomainDesk",logo,Brushes.White,25,39);
    g.DrawString("v"+BuildInfo.Version+"   /   "+releaseYear,text,Brushes.WhiteSmoke,27,79);
-   for(int i=0;i<4;i++){
-    int y=154+i*54;
-    if(i<3)g.DrawLine(Pens.Lavender,39,y+26,39,y+54);
+   for(int i=0;i<steps.Length;i++){
+    int y=141+i*54;
+    if(i<steps.Length-1)g.DrawLine(Pens.Lavender,39,y+26,39,y+54);
     using(var b=new SolidBrush(i<step?green:i==step?Color.White:Color.FromArgb(146,132,208)))g.FillEllipse(b,26,y,27,27);
     TextRenderer.DrawText(g,i<step?"✓":(i+1).ToString(),bold,new Rectangle(26,y,27,27),i==step?purple:Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
     g.DrawString(steps[i],i==step?bold:text,Brushes.White,64,y+4);

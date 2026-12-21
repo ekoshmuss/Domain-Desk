@@ -6,13 +6,33 @@ using System.Diagnostics;
 using Microsoft.Win32;
 partial class Setup {
  const string key=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DomainDesk";
- static string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"DomainDesk");
+ static RegistryKey machine=Registry.LocalMachine;
+ static readonly string defaultHome=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"DomainDesk");
+ static readonly string originalHome=Locations.Installed(machine,key,defaultHome);
+ static string home=originalHome;
  static string legacyHome=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","DomainDesk");
- static string exe=Path.Combine(home,"DomainDesk.exe"), remove=Path.Combine(home,"Uninstall.exe");
+ static string exe{get{return Path.Combine(home,"DomainDesk.exe");}}
+ static string remove{get{return Path.Combine(home,"Uninstall.exe");}}
  static string link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms),"DomainDesk.lnk");
  static string legacyLink=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"DomainDesk.lnk");
  static string legacyDesktop=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"DomainDesk.lnk");
- static RegistryKey machine=Registry.LocalMachine;
+ static bool Same(string a,string b){return String.Equals(a.TrimEnd('\\'),b.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase);}
+ static string Destination(string value){
+  string path=value.Trim().Replace('/','\\');
+  if(path.Length<4||!Char.IsLetter(path[0])||path[1]!=':'||path[2]!='\\'||path.IndexOf(':',2)>=0)
+   throw new IOException("Укажите полный путь к папке на локальном диске.");
+  path=Path.GetFullPath(path).TrimEnd('\\');
+  if(path.Length<4||path.Length>200||new DriveInfo(path.Substring(0,3)).DriveType!=DriveType.Fixed)
+   throw new IOException("Выберите отдельную папку на локальном диске. Длина пути до 200 символов.");
+  if(Same(path,legacyHome)||File.Exists(path))throw new IOException("Выберите другую папку для установки.");
+  for(var dir=new DirectoryInfo(path);dir!=null;dir=dir.Parent){
+   if(dir.Exists&&(dir.Attributes&FileAttributes.ReparsePoint)!=0)
+    throw new IOException("Путь не должен содержать ссылки на другие папки.");
+  }
+  if(Directory.Exists(path)&&!Same(path,originalHome)&&Directory.GetFileSystemEntries(path).Length>0)
+   throw new IOException("Папка занята. Выберите пустую папку или создайте новую.");
+  return path;
+ }
  static bool IsAdmin(){
   using(var id=System.Security.Principal.WindowsIdentity.GetCurrent())
    return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
@@ -23,25 +43,31 @@ partial class Setup {
    try{if(!gate.WaitOne(0))throw new IOException("Другая установка уже выполняется.");}
    catch(System.Threading.AbandonedMutexException){}
    try{
+    int options=-1;
+    const string installPrefix="--machine-install-";
+    if(operation.StartsWith(installPrefix,StringComparison.Ordinal)){
+     string[] parts=operation.Substring(installPrefix.Length).Split(':');
+     if(parts.Length!=2||!Int32.TryParse(parts[0],out options)||options<0||options>3)
+      throw new ArgumentException("Неверный режим установки.");
+     home=Destination(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(parts[1])));
+    }
     if(Directory.Exists(home)&&(File.GetAttributes(home)&FileAttributes.ReparsePoint)!=0)
      throw new IOException("Папка DomainDesk не должна быть ссылкой.");
     if(operation=="--machine-remove"){
      File.Delete(exe);RemoveShortcut(link);RemoveShortcut(desktopLink);
      machine.DeleteSubKeyTree(key,false);
      if(File.Exists(remove)){
-      var retired=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"Temp",Guid.NewGuid().ToString("N")+".tmp");
+      var retired=Path.Combine(home,Guid.NewGuid().ToString("N")+".tmp");
       File.Move(remove,retired);
       Cleanup(retired);
-      if(File.Exists(retired))MoveFileEx(retired,null,4);
+      if(File.Exists(retired)){MoveFileEx(retired,null,4);MoveFileEx(home,null,4);}
      }
      if(Directory.Exists(home)&&Directory.GetFileSystemEntries(home).Length==0)Directory.Delete(home);
     }else if(operation=="--machine-update"){
      if(!File.Exists(exe)||!File.Exists(remove))throw new IOException("Сначала установите DomainDesk.");
      Install(File.Exists(link),File.Exists(desktopLink),true);
     }else{
-     int options;
-     if(!operation.StartsWith("--machine-install-")||!Int32.TryParse(operation.Substring("--machine-install-".Length),out options)||options<0||options>3)
-      throw new ArgumentException("Неверный режим установки.");
+     if(options<0)throw new ArgumentException("Неверный режим установки.");
      Install((options&1)!=0,(options&2)!=0,false);
     }
    }finally{gate.ReleaseMutex();}

@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $test=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("DomainDeskTest-"+[guid]::NewGuid().ToString('N')))
-Copy-Item Upgrade.cs,Agreement.cs,DomainDesk.exe -Destination $test
+Copy-Item Upgrade.cs,Agreement.cs,Locations.cs,DomainDesk.exe -Destination $test
 . .\SetupFixture.ps1
 $key="Software\$($test.Name)"
 New-SetupFixture $test.FullName $key
@@ -41,9 +41,9 @@ Rename-Item DomainDesk.exe Client.dll
 if($LASTEXITCODE){throw 'new fixture'}
 & $csc /nologo /target:winexe /out:Old.exe Old.cs
 if($LASTEXITCODE){throw 'old fixture'}
-& $csc /nologo /target:winexe /main:Setup /out:FixtureSetup.exe /resource:New.exe,DomainDesk.exe /r:Microsoft.CSharp.dll Setup.cs Wizard.cs Upgrade.cs Agreement.cs Fixture.cs
+& $csc /nologo /target:winexe /main:Setup /out:FixtureSetup.exe /resource:New.exe,DomainDesk.exe /r:Microsoft.CSharp.dll Setup.cs Wizard.cs Upgrade.cs Agreement.cs Locations.cs Fixture.cs
 if($LASTEXITCODE){throw 'fixture setup'}
-foreach($mode in 'old','new','migration'){
+foreach($mode in 'old','new','migration','custom'){
  $expected=if($mode -eq 'old'){'old'}else{'new'}
  Copy-Item Old.exe DomainDesk.exe -Force
  Copy-Item Old.exe Uninstall.exe -Force
@@ -51,7 +51,14 @@ foreach($mode in 'old','new','migration'){
  Set-Content account.bin 'synthetic profile'
  $hash=(Get-FileHash account.bin).Hash
  $lock=$null
- if($mode -eq 'migration'){
+ $target=$test.FullName
+ if($mode -eq 'custom'){
+  $target=(New-Item -ItemType Directory -Path "$test\Тест выбора пути").FullName
+  $reg=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($key)
+  try{$reg.SetValue('InstallLocation',$target)}finally{$reg.Dispose()}
+  Move-Item -LiteralPath "$test\DomainDesk.exe","$test\Uninstall.exe" -Destination $target
+  $runner="$target\DomainDesk.exe"
+ }elseif($mode -eq 'migration'){
   $legacy=New-Item -ItemType Directory -Path "$test\legacy"
   Move-Item -LiteralPath "$test\DomainDesk.exe","$test\Uninstall.exe" -Destination $legacy
   $runner="$legacy\DomainDesk.exe"
@@ -60,9 +67,9 @@ foreach($mode in 'old','new','migration'){
  try{
   $p=Start-Process -FilePath $runner -WorkingDirectory $test.FullName -ArgumentList 'update' -WindowStyle Hidden -Wait -PassThru
   if($p.ExitCode){throw "Client exit $($p.ExitCode)"}
-  if((Get-Content result) -ne $expected){if(Test-Path error.txt){Get-Content error.txt};throw "Restart failed $expected"}
+  if((Get-Content "$target\result") -ne $expected){if(Test-Path "$target\error.txt"){Get-Content "$target\error.txt"};throw "Restart failed $expected"}
   if($expected -eq 'old' -and !(Test-Path error.txt)){throw 'Expected failure'}
-  if($expected -eq 'new' -and (Get-FileHash Uninstall.exe).Hash -ne (Get-FileHash FixtureSetup.exe).Hash){throw 'Uninstaller mismatch'}
+  if($expected -eq 'new' -and (Get-FileHash "$target\Uninstall.exe").Hash -ne (Get-FileHash FixtureSetup.exe).Hash){throw 'Uninstaller mismatch'}
   if((Get-FileHash account.bin).Hash -ne $hash){throw 'Profile changed'}
   "Restart $mode and profile preservation OK"
  }finally{if($lock){$lock.Dispose()}}

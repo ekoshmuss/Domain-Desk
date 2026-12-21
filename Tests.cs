@@ -84,6 +84,20 @@ partial class Desk {
   }
  }
  public static void TestAgreement(){
+  var testRoot=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(testRoot);
+  try{
+   var old=Path.Combine(testRoot,"account.bin");
+   if(InitialMode(old,Path.Combine(testRoot,"profile.bin"))!=AccessMode.Create)throw new Exception("First run");
+   File.WriteAllText(old,"synthetic");
+   File.WriteAllText(old+".signin","synthetic");
+   if(!Locations.HasData(testRoot))throw new Exception("Existing profile");
+   Locations.StartNew(testRoot);
+   var empty=Locations.Current(testRoot);
+   if(Locations.HasData(testRoot)||empty==testRoot||File.ReadAllText(old)!="synthetic"||
+    InitialMode(Path.Combine(empty,"account.bin"),Path.Combine(empty,"profile.bin"))!=AccessMode.Create)throw new Exception("Fresh profile");
+   Console.WriteLine("Clean administrator creation, isolated new profile and original data preserved OK");
+  }finally{Directory.Delete(testRoot,true);}
   config=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".bin");
   Func<bool> unexpected=delegate{throw new Exception("Unexpected second agreement prompt");};
   try{
@@ -175,7 +189,7 @@ partial class Desk {
     Microsoft.Win32.Registry.SetValue(MacKey(testHost),"MAC","");
     if(KnownMac(testHost)!="02-11-22-33-44-66"||MagicPacket(KnownMac(testHost))[101]!=0x66)throw new Exception("Wake address");
     Console.WriteLine("MAC cache, manual override, offline reuse, subnet and packet validation OK");
-   }finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(@"Software\DomainDesk\Wake\"+testHost,false);}
+   }finally{Microsoft.Win32.Registry.CurrentUser.DeleteSubKey(MacKey(testHost).Substring(@"HKEY_CURRENT_USER\".Length),false);}
    Func<int> unexpectedDialog=delegate{throw new Exception("Unexpected session dialog");};
    if(SelectSession(1,unexpectedDialog)!=0)throw new Exception("Single session");
    if(SelectSession(2,()=>1)!=1||SelectSession(3,()=>-1)!=-1)throw new Exception("Session picker");

@@ -78,7 +78,7 @@ partial class Desk {
   if(!VerifyPackage(r,data,sig))throw new InvalidDataException("Подпись обновления недействительна. Установка отменена.");
   return data;
  }
- static readonly string installDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"DomainDesk");
+ static readonly string installDir=Locations.Installed(Microsoft.Win32.Registry.LocalMachine,@"Software\Microsoft\Windows\CurrentVersion\Uninstall\DomainDesk",Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"DomainDesk"));
  static readonly string updateDir=Path.Combine(folder,"Updates");
  static void ClearOldInstallers(){
   ClearPackages(updateDir);
