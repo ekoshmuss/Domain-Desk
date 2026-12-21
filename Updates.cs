@@ -256,27 +256,7 @@ partial class Desk {
   return true;
  }
  static Notice UpdateCard(Version version,Rectangle area,Action open){
-  var note=new Notice{Text="DomainDesk",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,
-   TopMost=true,ShowInTaskbar=false,BackColor=ink,Font=normal,Cursor=Cursors.Hand};
-  int width=Math.Min(Px(410),area.Width-Px(24)),height=Px(122);
-  note.Bounds=new Rectangle(area.Right-width-14,area.Bottom-height-14,width,height);
-  note.Controls.Add(new Panel{Dock=DockStyle.Left,Width=Px(6),BackColor=aqua});
-  var logo=Brand.Image(Px(32));
-  note.Disposed+=delegate{logo.Dispose();};
-  note.Controls.Add(new PictureBox{Image=logo,Bounds=new Rectangle(Px(16),Px(12),Px(32),Px(32))});
-  note.Controls.Add(new Label{Text="Доступно новое обновление",Font=strong,ForeColor=Color.White,
-   Bounds=new Rectangle(Px(56),Px(12),width-Px(106),Px(32)),TextAlign=ContentAlignment.MiddleLeft});
-  note.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version+"   →   "+version,Font=normal,ForeColor=pale,
-   Bounds=new Rectangle(Px(22),Px(48),width-Px(40),Px(26))});
-  note.Controls.Add(new Label{Text="Проверить обновление   →",Font=strong,ForeColor=Color.FromArgb(110,235,225),
-   Bounds=new Rectangle(Px(22),Px(82),width-Px(40),Px(27))});
-  EventHandler click=delegate{if(!note.IsDisposed){note.Close();open();}};
-  note.Click+=click;
-  foreach(Control child in note.Controls)child.Click+=click;
-  var close=(SoftButton)Btn("",32,delegate{note.Close();});
-  close.SetBounds(width-Px(42),Px(9),Px(32),Px(32));close.Glyph="\uE711";
-  close.AccessibleName="Закрыть";close.BackColor=ink;note.Controls.Add(close);
-  RoundWindow(note);return note;
+  return new Notice(area,false,"Доступно обновление","DomainDesk "+BuildInfo.Version+"   →   "+version,open);
  }
  void WatchUpdates(Sheet page,Button check,FindBox find){
   var poll=new Timer{Interval=PollInterval};
@@ -315,10 +295,7 @@ partial class Desk {
    var note=UpdateCard(pending,Screen.FromControl(this).WorkingArea,delegate{
     requested=true;process(null,EventArgs.Empty);
    });
-   var timeout=new Timer{Interval=20000};
-   timeout.Tick+=delegate{note.Close();};
-   note.FormClosed+=delegate{timeout.Dispose();};
-   updateNotice=note;note.Show();timeout.Start();
+   updateNotice=note;note.Present();
    announcedVersion=pending;pending=null;
   };
   check.Click+=delegate{manual++;pending=null;requested=false;poll.Interval=PollInterval;dismiss();};

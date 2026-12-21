@@ -76,24 +76,98 @@ partial class Desk {
   indicator.ForeColor=ok==true?Color.FromArgb(15,125,70):ok==false?Color.Firebrick:Color.SlateGray;
   indicator.Text=ok==true?"Сервер доступен":ok==false?"Сервер недоступен":active<0?"Контроллер не выбран":"Проверка сервера…";
  }
- class Notice:Form {public Notice(){DoubleBuffered=true;}protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}} protected override bool ShowWithoutActivation{get{return true;}}}
+ class Notice:Form {
+  readonly Timer animation=new Timer();
+  readonly System.Diagnostics.Stopwatch elapsed=new System.Diagnostics.Stopwatch();
+  readonly bool error;
+  readonly string heading,description;
+  readonly Bitmap logo=Brand.Image(Px(28));
+  readonly Font titleFace=UiFont("Segoe UI",17,FontStyle.Bold);
+  readonly int duration;
+  int restingTop;
+  double remaining=1;
+  protected override bool ShowWithoutActivation{get{return true;}}
+  protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
+  public Notice(Rectangle area,bool isError,string title,string details,Action open){
+   error=isError;heading=title;description=(details??"").Replace("\r"," ").Replace("\n"," ");
+   duration=error?10000:20000;
+   AutoScaleMode=AutoScaleMode.None;Text="DomainDesk";FormBorderStyle=FormBorderStyle.None;
+   StartPosition=FormStartPosition.Manual;TopMost=true;ShowInTaskbar=false;Font=normal;
+   BackColor=Color.White;DoubleBuffered=true;Cursor=Cursors.Hand;
+   int width=Math.Min(Px(448),area.Width-28),height=Px(146);
+   restingTop=area.Bottom-height-14;
+   Bounds=new Rectangle(area.Right-width-14,restingTop,width,height);
+   AccessibleName=heading+" • "+description;
+   var link=new Label{Text=error?"Подробнее   →":"Проверить обновление   →",Font=strong,ForeColor=blue,
+    TextAlign=ContentAlignment.MiddleLeft,Bounds=new Rectangle(Px(72),Px(104),Math.Min(Px(230),width-Px(95)),Px(29))};
+   EventHandler click=delegate{if(!IsDisposed){Close();open();}};
+   Click+=click;link.Click+=click;Controls.Add(link);
+   var close=(SoftButton)Btn("",28,delegate{Close();});
+   close.SetBounds(width-Px(38),Px(6),Px(28),Px(28));close.Glyph="\uE711";
+   close.AccessibleName="Закрыть";close.BackColor=lav;close.Surface=blue;Controls.Add(close);
+   CancelButton=close;
+   RoundWindow(this,17);
+   animation.Tick+=delegate{Advance(elapsed.ElapsedMilliseconds);};
+   Disposed+=delegate{animation.Dispose();logo.Dispose();titleFace.Dispose();};
+  }
+  public void Present(){
+   restingTop=Top;
+   Advance(0);Show();elapsed.Start();animation.Start();
+  }
+  void Advance(long ms){
+   if(ms>=duration){animation.Stop();Close();return;}
+   remaining=1-(double)ms/duration;
+   double t=SystemInformation.IsMenuAnimationEnabled?Math.Min(1,Math.Min(ms,duration-ms)/210.0):1;
+   double visible=t*t*(3-2*t);
+   Top=restingTop+(int)Math.Round(Px(12)*(1-visible));
+   Opacity=Math.Max(.01,visible);
+   animation.Interval=ms<230||duration-ms<310?15:60;
+   Invalidate(new Rectangle(Width-Px(137),Px(113),Px(121),Px(10)));
+  }
+  public Rectangle RestingBounds{get{return new Rectangle(Left,restingTop,Width,Height);}}
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);int w=Dip(Width);
+   Box(g,blue,0,0,w+1,41,0);g.DrawImage(logo,14,7,27,27);
+   Txt(g,"DomainDesk",strong,Color.White,50,0,w-105,41);
+   Box(g,error?Color.FromArgb(255,235,238):Color.FromArgb(223,249,246),16,57,42,42,14);
+   var deep=error?Color.FromArgb(189,51,71):Color.FromArgb(0,126,123);
+   using(var pen=new Pen(deep,2)){
+    pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
+    if(error){
+     g.DrawEllipse(pen,26,67,22,22);g.DrawLine(pen,37,72,37,79);Box(g,deep,36,82,3,3,1);
+    }else{
+     g.DrawLine(pen,37,67,37,82);g.DrawLine(pen,31,76,37,82);
+     g.DrawLine(pen,43,76,37,82);g.DrawLine(pen,28,87,46,87);
+    }
+   }
+   Txt(g,heading,titleFace,ink,72,48,w-88,30);
+   Txt(g,description,normal,Color.FromArgb(101,94,129),72,76,w-90,25);
+   int length=Math.Min(112,w-328);
+   if(length>0){
+    Box(g,pale,w-length-20,116,length,3,1);
+    Box(g,error?coral:aqua,w-length-20,116,(int)Math.Round(length*remaining),3,1);
+   }
+  }
+ }
  void ErrorNotice(string title,string detail){
   if(IsDisposed||Disposing)return;
   if(toast!=null&&!toast.IsDisposed)toast.Close();
   var area=Screen.FromControl(this).WorkingArea;
-  int width=Math.Min(Px(430),area.Width-Px(24));
-  int height=Math.Min(Px(300),Math.Max(Px(125),Px(76)+TextRenderer.MeasureText(detail,Font,new Size(width-Px(40),Px(1000)),TextFormatFlags.WordBreak).Height));
-  var note=new Notice{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,TopMost=true,ShowInTaskbar=false,BackColor=ink,Font=Font};
-  note.Bounds=new Rectangle(area.Right-width-14,area.Bottom-height-14,width,height);
-  if(updateNotice!=null&&!updateNotice.IsDisposed&&note.Bounds.IntersectsWith(updateNotice.Bounds))
-   note.Top=Math.Max(area.Top,updateNotice.Top-height-Px(10));
-  note.Controls.Add(new Panel{Dock=DockStyle.Left,Width=5,BackColor=coral});
-  note.Controls.Add(new Label{Text=title,AutoEllipsis=true,ForeColor=Color.White,Font=new Font(Font,FontStyle.Bold),Left=Px(20),Top=Px(14),Width=width-Px(70),Height=Px(26)});
-  var body=new Label{Text=detail,ForeColor=Color.WhiteSmoke,Left=Px(20),Top=Px(46),Width=width-Px(38),Height=height-Px(54),AutoEllipsis=true,UseMnemonic=false};
-  note.Controls.Add(body);
-  var close=Btn("×",32,delegate{note.Close();});close.SetBounds(width-Px(43),Px(10),Px(32),Px(32));close.AccessibleName="Закрыть";((SoftButton)close).Glyph="\uE711";close.BackColor=note.BackColor;note.Controls.Add(close);
-  var timer=new Timer{Interval=10000};timer.Tick+=delegate{note.Close();};note.FormClosed+=delegate{timer.Dispose();};
-  RoundWindow(note);toast=note;note.Show();timer.Start();
+  if(updateNotice!=null&&!updateNotice.IsDisposed&&area.IntersectsWith(updateNotice.RestingBounds))
+   area.Height=updateNotice.RestingBounds.Top-area.Top-Px(10);
+  var note=new Notice(area,true,title,detail,delegate{
+   if(IsDisposed||Disposing)return;
+   if(IsIconic(Handle))ShowWindow(Handle,9);
+   Activate();
+   using(var dialog=new Popup("Подробности ошибки","\uE7BA",500,335)){
+    var box=new RichTextBox{Left=22,Top=74,Width=456,Height=178,Font=normal,BackColor=Color.White,
+     ForeColor=ink,ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,Text=title+"\r\n\r\n"+detail};
+    dialog.Controls.Add(box);
+    var done=Btn("Закрыть",150,delegate{dialog.Close();});done.SetBounds(328,273,150,39);
+    dialog.Controls.Add(done);dialog.Finish();dialog.ShowDialog(this);
+   }
+  });
+  toast=note;note.Present();
  }
  void Failure(string title,string detail){
   status.Set(title+"  •  "+detail,true);
