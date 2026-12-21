@@ -93,22 +93,41 @@ partial class Setup {
     if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(5,5,Width-10,Height-10));
    }
   }
-  public static bool Prompt(bool removeApp,string message){
-   using(var form=new Form{Text="DomainDesk",AutoScaleMode=AutoScaleMode.None,Font=text,BackColor=lavender,ForeColor=ink,FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(498,262),StartPosition=FormStartPosition.CenterScreen}){
+  public static void Prompt(bool removeApp,string message){
+   CheckBox purge;
+   using(var form=CreatePrompt(removeApp,message,out purge))form.ShowDialog();
+  }
+  public static Form CreatePrompt(bool removeApp,string message,out CheckBox purge){
+    int bottom=removeApp?317:230;
+    var form=new Form{Text="DomainDesk",AutoScaleMode=AutoScaleMode.None,Font=text,BackColor=lavender,ForeColor=ink,FormBorderStyle=FormBorderStyle.None,ClientSize=new Size(498,bottom+32),StartPosition=FormStartPosition.CenterScreen};
     var head=new Label{Text=removeApp?"Удалить DomainDesk?":"Ошибка установки",Font=bold,ForeColor=Color.White,BackColor=purple,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(23,0,0,0),Dock=DockStyle.Top,Height=55};
-    var panel=new Panel{Left=23,Top=75,Width=452,Height=100,AutoScroll=true};
+    var panel=new Panel{Left=23,Top=75,Width=452,Height=removeApp?56:100,AutoScroll=true};
     panel.Controls.Add(new Label{Text=message,UseMnemonic=false,AutoSize=true,MaximumSize=new Size(425,0)});
     var cancel=new StepButton{Text=removeApp?"Отмена":"Закрыть",BackColor=Color.White,ForeColor=purple,DialogResult=DialogResult.Cancel};
-    cancel.SetBounds(removeApp?24:172,197,154,41);
+    cancel.SetBounds(removeApp?24:172,bottom-33,154,41);
     var yes=new StepButton{Text="Удалить",BackColor=Color.FromArgb(190,49,68),ForeColor=Color.White,DialogResult=DialogResult.Yes,Visible=removeApp};
-    yes.SetBounds(305,197,169,41);
+    yes.SetBounds(305,bottom-33,169,41);
+    purge=null;
+    if(removeApp){
+     var option=new CheckBox{Text="Удалить все данные и настройки",AutoSize=true,Left=23,Top=140,Font=bold,TabIndex=0};
+     purge=option;
+     var note=new Label{Left=23,Top=178,Width=452,Height=92,Padding=new Padding(10,6,10,6),BackColor=Color.White,UseMnemonic=false};
+     EventHandler describe=delegate{
+      note.ForeColor=option.Checked?yes.BackColor:ink;
+      note.Text=option.Checked
+       ?"Все профили DomainDesk текущего пользователя Windows будут удалены без возможности восстановления, включая учётные записи приложения, серверы, журнал и избранное."
+       :"Данные и настройки сохранятся. После переустановки вы сможете продолжить работу со своим профилем.";
+     };
+     option.CheckedChanged+=describe;describe(null,EventArgs.Empty);
+     cancel.TabIndex=1;yes.TabIndex=2;
+     form.Controls.AddRange(new Control[]{option,note});
+    }
     form.Controls.AddRange(new Control[]{head,panel,cancel,yes});form.CancelButton=cancel;form.ActiveControl=cancel;
     using(var p=new GraphicsPath()){
-     p.AddArc(0,0,32,32,180,90);p.AddArc(466,0,32,32,270,90);p.AddArc(466,230,32,32,0,90);p.AddArc(0,230,32,32,90,90);
+     p.AddArc(0,0,32,32,180,90);p.AddArc(466,0,32,32,270,90);p.AddArc(466,bottom,32,32,0,90);p.AddArc(0,bottom,32,32,90,90);
      p.CloseFigure();form.Region=new Region(p);
     }
-    return form.ShowDialog()==DialogResult.Yes;
-   }
+    return form;
   }
   public Wizard():this(Locations.HasData(Locations.Root)){}
   public Wizard(bool hasData){

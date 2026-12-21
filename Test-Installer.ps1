@@ -49,6 +49,42 @@ partial class Setup{
   Console.WriteLine("Agreement, navigation and acceptance OK");
   }
   if(machine!=Microsoft.Win32.Registry.CurrentUser||legacyHome!=Path.Combine(home,"legacy"))throw new Exception("Registry isolation");
+  CheckBox purge;
+  using(var dialog=Wizard.CreatePrompt(true,"Удаление DomainDesk",out purge)){
+   if(purge.Checked||dialog.CancelButton.DialogResult!=DialogResult.Cancel)throw new Exception("Unsafe defaults");
+   purge.Checked=true;
+   bool warning=false;
+   foreach(Control c in dialog.Controls){
+    if(c.Text.Contains("без возможности восстановления"))warning=true;
+    if(!dialog.ClientRectangle.Contains(c.Bounds)||c!=purge&&purge.Bounds.IntersectsWith(c.Bounds))throw new Exception("Removal layout");
+   }
+   if(!warning)throw new Exception("Missing warning");
+  }
+  string data=Path.Combine(home,"Data"),prefs=key+@"\Preferences";
+  Directory.CreateDirectory(data);
+  string other=Path.Combine(data,"unrelated.txt");
+  File.WriteAllText(other,"keep");
+  using(var sub=machine.CreateSubKey(prefs+@"\Profiles\test\Wake"))sub.SetValue("cache",1);
+  for(int i=0;i<3;i++){
+   if(i!=0)Locations.StartNew(data);
+   string path=Locations.Current(data);
+   foreach(string name in new[]{"account.bin","profile.bin","account.bin.signin","account.bin.recovery-CAFE","events.tsv","favorites.txt"})File.WriteAllText(Path.Combine(path,name),"fixture");
+   Directory.CreateDirectory(Path.Combine(path,"Updates"));
+   File.WriteAllText(Path.Combine(path,"Updates","DomainDesk-update-"+Guid.NewGuid().ToString("N")+".exe"),"fixture");
+  }
+  try{
+   try{Uninstall(true,delegate{throw new OperationCanceledException();},data,prefs);}catch(OperationCanceledException){}
+   Uninstall(false,delegate{},data,prefs);
+   using(var saved=machine.OpenSubKey(prefs))
+    if(saved==null||!Locations.HasData(data)||Directory.GetFiles(data,"*",SearchOption.AllDirectories).Length!=23)throw new Exception("Profile preservation");
+   Uninstall(true,delegate{},data,prefs);
+   if(machine.OpenSubKey(prefs)!=null||Locations.HasData(data)||Directory.GetFileSystemEntries(data).Length!=1||File.ReadAllText(other)!="keep")throw new Exception("Profile cleanup");
+   File.Delete(other);
+   Uninstall(true,delegate{},data,prefs);
+   Uninstall(true,delegate{},data,prefs);
+   if(Directory.Exists(data))throw new Exception("Root cleanup");
+  }finally{machine.DeleteSubKeyTree(prefs,false);}
+  Console.WriteLine("Uninstall default, cancellation, preservation, all profiles and registry cleanup OK");
   Directory.CreateDirectory(legacyHome);
   File.WriteAllText(LegacyExe,"old");
   File.WriteAllText(Path.Combine(legacyHome,"Uninstall.exe"),"old");

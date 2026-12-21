@@ -85,6 +85,50 @@ partial class Setup {
    if(worker.ExitCode!=0)throw new IOException("Установка не завершена. Закройте DomainDesk во всех сеансах Windows и повторите попытку.");
   }
  }
+ static bool DataDirectory(string path){
+  FileAttributes flags;
+  try{flags=File.GetAttributes(path);}
+  catch(FileNotFoundException){return false;}
+  catch(DirectoryNotFoundException){return false;}
+  if((flags&FileAttributes.ReparsePoint)!=0)throw new IOException("Папка данных является ссылкой. Очистка остановлена: "+path);
+  return true;
+ }
+ static void DeleteEmpty(string path){
+  if(Directory.GetFileSystemEntries(path).Length==0)Directory.Delete(path);
+ }
+ static void ClearProfile(string path){
+  string updates=Path.Combine(path,"Updates");
+  if(DataDirectory(updates)){
+   foreach(string file in Directory.GetFiles(updates))
+    if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file),@"(?i)^DomainDesk-update-[a-f0-9]{32}\.exe$"))File.Delete(file);
+   DeleteEmpty(updates);
+  }
+  const string known=@"(?i)^(events\.tsv|favorites\.txt|profile\.bin|account\.bin([a-f0-9]{32}|\.(signin|recovery-[a-f0-9]+)(\.[a-f0-9]{32})?)?)$";
+  foreach(string file in Directory.GetFiles(path))
+   if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file),known))File.Delete(file);
+ }
+ static void Uninstall(bool purge,Action removeMachine,string root,string settings){
+  removeMachine();
+  if(!purge)return;
+  try{
+   if(DataDirectory(root)){
+    string profiles=Path.Combine(root,"Profiles");
+    if(DataDirectory(profiles)){
+     foreach(string dir in Directory.GetDirectories(profiles)){
+      Guid id;
+      if(!Guid.TryParseExact(Path.GetFileName(dir),"N",out id)||!DataDirectory(dir))continue;
+      ClearProfile(dir);
+      DeleteEmpty(dir);
+     }
+     DeleteEmpty(profiles);
+    }
+    ClearProfile(root);
+    File.Delete(Path.Combine(root,"active-profile"));
+    DeleteEmpty(root);
+   }
+   Registry.CurrentUser.DeleteSubKeyTree(settings,false);
+  }catch(Exception e){throw new IOException("DomainDesk удалён. Не все данные удалось очистить. "+e.Message,e);}
+ }
  static void Extract(string file){
   using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("DomainDesk.exe"))
   using(var dest=File.Create(file))source.CopyTo(dest);
@@ -99,8 +143,11 @@ partial class Setup {
     try{Extract(tmp);return System.Linq.Enumerable.SequenceEqual(File.ReadAllBytes(tmp),File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"DomainDesk.exe")))?0:1;}finally{File.Delete(tmp);}
    }
    if(args.Length==1&&args[0]=="/remove"){
-    if(!Wizard.Prompt(true,"Программа и ярлыки будут удалены для всех пользователей компьютера. Настройки и журналы сохранятся."))return 0;
-    Elevate("--machine-remove");
+    CheckBox purge;
+    using(var dialog=Wizard.CreatePrompt(true,"Программа и ярлыки будут удалены для всех пользователей компьютера.",out purge)){
+     if(dialog.ShowDialog()!=DialogResult.Yes)return 0;
+     Uninstall(purge.Checked,delegate{Elevate("--machine-remove");},Locations.Root,@"Software\DomainDesk");
+    }
     return 0;
    }
    using(var wizard=new Wizard())wizard.ShowDialog();
