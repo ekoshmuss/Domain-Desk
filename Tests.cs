@@ -4,6 +4,48 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 partial class Desk {
+ public static void TestUpdateNotice(){
+  var currentVersion=new Version(BuildInfo.Version);
+  var next=new Version(currentVersion.Major,currentVersion.Minor,currentVersion.Build+1);
+  var sample=ParseRelease(System.Text.Encoding.UTF8.GetBytes("{\"tag_name\":\"v2.0.1\",\"body\":\"- Первый пункт\\r\\n- Второй пункт\\nSHA-256  abc\"}"));
+  if(ChangeList(sample.Notes)!="•  Первый пункт\n\n•  Второй пункт"||String.IsNullOrEmpty(ChangeList(null)))throw new Exception("Release description");
+  var release=new Release{Tag="v"+next,Number=next};
+  string url="https://github.com/"+BuildInfo.Repository+"/releases/download/"+release.Tag+"/";
+  var exe=new Package{Name=Installer,Size=100,Url=url+Installer};
+  var sig=new Package{Name=Installer+".sig",Size=512,Url=url+Installer+".sig"};
+  release.Files=new[]{exe};
+  try{ReadyToAnnounce(release,currentVersion);throw new Exception("Incomplete release");}catch(InvalidDataException){}
+  release.Files=new[]{exe,sig};
+  if(!ReadyToAnnounce(release,currentVersion)||ReadyToAnnounce(release,next))throw new Exception("Notification version");
+  int old=zoomPercent;
+  try{
+   foreach(int zoom in zoomSteps){
+    SetZoom(zoom);
+    using(var offer=Offer(next.ToString(),sample.Notes+new string('x',2000))){
+     var notes=(RichTextBox)offer.Controls.Find("ReleaseNotes",true)[0];
+     if(!notes.ReadOnly||notes.DetectUrls||notes.Text.Contains("SHA-256")||notes.Parent.Bottom>=((Button)offer.AcceptButton).Top||
+      !notes.Parent.ClientRectangle.Contains(notes.Bounds)||!offer.ClientRectangle.Contains(((Button)offer.AcceptButton).Bounds))
+      throw new Exception("Update details layout "+zoom);
+    }
+    int opened=0;
+    var area=new System.Drawing.Rectangle(-1920,0,1920,1040);
+    using(var note=UpdateCard(next,area,delegate{opened++;})){
+     if(!area.Contains(note.Bounds)||note.Right!=area.Right-14||note.Bottom!=area.Bottom-14)throw new Exception("Notification position");
+     Control link=null;
+     foreach(Control child in note.Controls){
+      if(!note.ClientRectangle.Contains(child.Bounds))throw new Exception("Notification edge");
+      if(child.Text.Contains("Проверить"))link=child;
+      foreach(Control other in note.Controls)
+       if(child!=other&&child.Bounds.IntersectsWith(other.Bounds))throw new Exception("Notification overlap");
+     }
+     if(opened!=0||link==null)throw new Exception("Notification action");
+     typeof(Control).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(link,new object[]{EventArgs.Empty});
+     if(opened!=1||!note.IsDisposed)throw new Exception("Notification click");
+    }
+   }
+  }finally{SetZoom(old);}
+  Console.WriteLine("Notification version, missing signature, duplicate, layout and click OK");
+ }
  class HoverTable:Table{
   public HoverTable():base(new[]{"Имя"},new[]{100}){
    Width=Px(1100);Height=Px(520);Devices=true;
@@ -640,6 +682,7 @@ partial class Desk {
 }
 class Tests{[STAThread]static void Main(string[] args){
  try{
+  Desk.TestUpdateNotice();
   Desk.TestHover();
   Desk.TestAgreement();
   if(args.Length==0||args[0]!="--agreement")Desk.Test();

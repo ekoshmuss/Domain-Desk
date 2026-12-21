@@ -50,10 +50,11 @@ partial class Desk {
    if(previous.zoomMaximized)WindowState=FormWindowState.Maximized;
    tabs.SelectedTab=serverPage;
   }
+  if(previous!=null)announcedVersion=previous.announcedVersion;
   FinishLayout(preview);
  }
  void FinishLayout(bool preview){
-  if(ShowTab(Grant.About))AboutPage();
+  if(ShowTab(Grant.About))AboutPage(preview);
   tabs.SelectedIndexChanged+=delegate{
    if(scanning&&tabs.SelectedTab!=monitoring)status.Text="Показаны последние полученные данные.";
    StopScan();RenderCurrent();

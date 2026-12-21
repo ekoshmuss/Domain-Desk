@@ -13,6 +13,7 @@ using System.Windows.Forms;
 partial class Desk {
  [DataContract] class Release {
   [DataMember(Name="tag_name")] public string Tag {get;set;}
+  [DataMember(Name="body")] public string Notes {get;set;}
   [DataMember(Name="assets")] public Package[] Files {get;set;}
   [DataMember(Name="prerelease")] public bool Preview {get;set;}
   [DataMember(Name="draft")] public bool Draft {get;set;}
@@ -57,11 +58,15 @@ partial class Desk {
  static Release Latest(){
   return ParseRelease(ReadGithub("https://api.github.com/repos/"+BuildInfo.Repository+"/releases/latest",1048576));
  }
- static byte[] Asset(Release r,string name,int limit){
+ static Package ReleaseFile(Release r,string name,int limit){
   string url="https://github.com/"+BuildInfo.Repository+"/releases/download/"+r.Tag+"/"+name;
   var item=(r.Files??new Package[0]).SingleOrDefault(a=>a.Name==name&&a.Url==url);
   if(item==null||item.Size<=0||item.Size>limit)throw new InvalidDataException("В выпуске отсутствует корректный файл "+name);
-  var data=ReadGithub(url,limit);
+  return item;
+ }
+ static byte[] Asset(Release r,string name,int limit){
+  var item=ReleaseFile(r,name,limit);
+  var data=ReadGithub(item.Url,limit);
   if(data.Length!=item.Size)throw new InvalidDataException("Файл получен не полностью.");
   return data;
  }
@@ -112,8 +117,20 @@ partial class Desk {
    }
   }
  }
- static Form Offer(string version){
-  var f=new Popup("Обновление DomainDesk","\uE72C",486,307);
+ static string ChangeList(string notes){
+  var items=new System.Collections.Generic.List<string>();
+  foreach(string raw in (notes??"").Split('\n')){
+   string line=raw.Trim().TrimStart('#',' ','\t');
+   if(line.StartsWith("- ")||line.StartsWith("* ")||line.StartsWith("• "))line=line.Substring(2).Trim();
+   if(line.Length==0||line.StartsWith("SHA-256",StringComparison.OrdinalIgnoreCase)||
+      line.StartsWith("SHA256",StringComparison.OrdinalIgnoreCase)||line.TrimEnd(':').Equals("Что нового",StringComparison.OrdinalIgnoreCase))continue;
+   items.Add("•  "+line);
+  }
+  return items.Count==0?"Для этой версии описание изменений пока не опубликовано.":String.Join("\n\n",items);
+ }
+ static Form Offer(string version,string notes=null){
+  int height=Math.Max(396,Math.Min(530,Dip(Screen.FromPoint(Cursor.Position).WorkingArea.Height)-30));
+  var f=new Popup("Обновление DomainDesk","\uE72C",486,height);
   f.Caption("Доступна новая версия",24,68,440,38,big,ink);
   var card=new DialogCard{Left=24,Top=118,Width=438,Height=75};
   f.Controls.Add(card);
@@ -122,7 +139,13 @@ partial class Desk {
    card.Controls.Add(new Label{Left=22+i*234,Top=32,Width=170,Height=34,Font=big,Text=i==0?BuildInfo.Version:version,ForeColor=i==0?ink:Color.Teal});
   }
   card.Controls.Add(new Label{Text="\uE72A",Font=symbol,AutoSize=true,Left=203,Top=25,ForeColor=lav});
-  f.Caption("Подтвердите запрос администратора Windows. После установки DomainDesk запустится снова.",25,196,439,42,mini,ink);
+  f.Caption("Что нового",25,199,438,32,strong,blue);
+  var changes=new DialogCard{Left=24,Top=234,Width=438,Height=height-350};
+  changes.Controls.Add(new RichTextBox{Name="ReleaseNotes",AccessibleName="Что нового",Left=14,Top=10,
+   Width=410,Height=changes.Height-20,Font=normal,ForeColor=ink,BackColor=Color.White,BorderStyle=BorderStyle.None,
+   DetectUrls=false,ReadOnly=true,WordWrap=true,ScrollBars=RichTextBoxScrollBars.Vertical,Text=ChangeList(notes)});
+  f.Controls.Add(changes);
+  f.Caption("Подтвердите запрос администратора Windows. После установки DomainDesk запустится снова.",25,height-111,439,42,mini,ink);
   var ok=Btn("Обновить",176,delegate{f.DialogResult=DialogResult.OK;});
   ok.BackColor=aqua;f.Actions(ok);f.Finish();return f;
  }
@@ -219,7 +242,91 @@ partial class Desk {
    for(int i=0;i<fields.Length;i++)fields[i].Text=values[i];
   }
  }
- void AboutPage(){
+ [System.Runtime.InteropServices.DllImport("user32.dll")]
+ static extern bool ShowWindow(IntPtr handle,int command);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]
+ static extern bool IsWindowEnabled(IntPtr handle);
+ Version announcedVersion=new Version(BuildInfo.Version);
+ Notice updateNotice;
+ const int PollInterval=15*60*1000;
+ static bool ReadyToAnnounce(Release release,Version announced){
+  if(release.Number<=announced)return false;
+  ReleaseFile(release,Installer,16777216);
+  ReleaseFile(release,Installer+".sig",1024);
+  return true;
+ }
+ static Notice UpdateCard(Version version,Rectangle area,Action open){
+  var note=new Notice{Text="DomainDesk",FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,
+   TopMost=true,ShowInTaskbar=false,BackColor=ink,Font=normal,Cursor=Cursors.Hand};
+  int width=Math.Min(Px(410),area.Width-Px(24)),height=Px(122);
+  note.Bounds=new Rectangle(area.Right-width-14,area.Bottom-height-14,width,height);
+  note.Controls.Add(new Panel{Dock=DockStyle.Left,Width=Px(6),BackColor=aqua});
+  note.Controls.Add(new Label{Text="\uE896",Font=symbol,ForeColor=Color.White,TextAlign=ContentAlignment.MiddleCenter,
+   Bounds=new Rectangle(Px(16),Px(12),Px(34),Px(32))});
+  note.Controls.Add(new Label{Text="Доступно новое обновление",Font=strong,ForeColor=Color.White,
+   Bounds=new Rectangle(Px(56),Px(12),width-Px(106),Px(32)),TextAlign=ContentAlignment.MiddleLeft});
+  note.Controls.Add(new Label{Text="DomainDesk   "+BuildInfo.Version+"   →   "+version,Font=normal,ForeColor=pale,
+   Bounds=new Rectangle(Px(22),Px(48),width-Px(40),Px(26))});
+  note.Controls.Add(new Label{Text="Проверить обновление   →",Font=strong,ForeColor=Color.FromArgb(110,235,225),
+   Bounds=new Rectangle(Px(22),Px(82),width-Px(40),Px(27))});
+  EventHandler click=delegate{if(!note.IsDisposed){note.Close();open();}};
+  note.Click+=click;
+  foreach(Control child in note.Controls)child.Click+=click;
+  var close=(SoftButton)Btn("",32,delegate{note.Close();});
+  close.SetBounds(width-Px(42),Px(9),Px(32),Px(32));close.Glyph="\uE711";
+  close.AccessibleName="Закрыть";close.BackColor=ink;note.Controls.Add(close);
+  RoundWindow(note);return note;
+ }
+ void WatchUpdates(Sheet page,Button check,FindBox find){
+  var poll=new Timer{Interval=PollInterval};
+  Version pending=null;
+  bool requested=false,busy=false,stopped=false;
+  int manual=0;
+  Action dismiss=delegate{
+   if(updateNotice!=null&&!updateNotice.IsDisposed)updateNotice.Close();
+   updateNotice=null;
+  };
+  EventHandler process=null;
+  process=async delegate{
+   if(stopped||busy||!check.Enabled||!ShowTab(Grant.About))return;
+   if(pending==null&&!requested){
+    busy=true;
+    int before=manual;
+    try{
+     var release=await Task.Run(()=>Latest());
+     if(stopped||before!=manual||!ReadyToAnnounce(release,announcedVersion))return;
+     pending=release.Number;
+    }catch(Exception){return;} // Offline or incomplete release. Retry silently on the next poll.
+    finally{busy=false;}
+   }
+   if(!Visible||!tabs.Enabled||!IsWindowEnabled(Handle)||(!requested&&toast!=null&&!toast.IsDisposed)){
+    poll.Interval=1500;return;
+   }
+   poll.Interval=PollInterval;
+   if(requested){
+    requested=false;
+    if(IsIconic(Handle))ShowWindow(Handle,9);
+    Activate();SetForegroundWindow(Handle);
+    tabs.SelectedTab=page;find.Input.Clear();page.AutoScrollPosition=Point.Empty;
+    check.PerformClick();return;
+   }
+   dismiss();
+   var note=UpdateCard(pending,Screen.FromControl(this).WorkingArea,delegate{
+    requested=true;process(null,EventArgs.Empty);
+   });
+   var timeout=new Timer{Interval=20000};
+   timeout.Tick+=delegate{note.Close();};
+   note.FormClosed+=delegate{timeout.Dispose();};
+   updateNotice=note;note.Show();timeout.Start();
+   announcedVersion=pending;pending=null;
+  };
+  check.Click+=delegate{manual++;pending=null;requested=false;poll.Interval=PollInterval;dismiss();};
+  poll.Tick+=process;
+  Shown+=delegate{poll.Start();process(null,EventArgs.Empty);};
+  FormClosed+=delegate{stopped=true;poll.Dispose();dismiss();};
+  Disposed+=delegate{if(!stopped){stopped=true;poll.Dispose();dismiss();}};
+ }
+ void AboutPage(bool preview){
   var page=new Sheet("О приложении"){Tag=8,BackColor=paper,AutoScroll=true};
   tabs.Add(page);
   page.Controls.Add(new Label{Text="О ПРИЛОЖЕНИИ",Font=big,AutoSize=true,Left=0,Top=26,ForeColor=blue});
@@ -269,6 +376,7 @@ partial class Desk {
    finally{loadingComputer=false;}
   };
   find.Input.TextChanged+=delegate{filter();};msg.TextChanged+=delegate{filter();};
+  if(!preview)WatchUpdates(page,check,find);
   check.Click+=async delegate{
    check.Enabled=false;
    try{
@@ -276,8 +384,9 @@ partial class Desk {
     var r=await Task.Run(()=>Latest());
     if(page.IsDisposed)return;
     if(r.Number<=new Version(BuildInfo.Version)){msg.Text="Установлена актуальная версия "+BuildInfo.Version+".";return;}
+    if(r.Number>announcedVersion)announcedVersion=r.Number;
     msg.Text="Доступна версия "+r.Number+".";
-    using(var dialog=Offer(r.Number.ToString()))if(dialog.ShowDialog(this)!=DialogResult.OK)return;
+    using(var dialog=Offer(r.Number.ToString(),r.Notes))if(dialog.ShowDialog(this)!=DialogResult.OK)return;
     if(!String.Equals(Application.ExecutablePath,Path.Combine(installDir,"DomainDesk.exe"),StringComparison.OrdinalIgnoreCase)||!File.Exists(Path.Combine(installDir,"Uninstall.exe")))
      throw new IOException("Автообновление доступно в установленной версии. Откройте DomainDesk через меню «Пуск».");
     Enabled=false;UseWaitCursor=true;

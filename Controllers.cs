@@ -85,6 +85,8 @@ partial class Desk {
   int height=Math.Min(Px(300),Math.Max(Px(125),Px(76)+TextRenderer.MeasureText(detail,Font,new Size(width-Px(40),Px(1000)),TextFormatFlags.WordBreak).Height));
   var note=new Notice{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,TopMost=true,ShowInTaskbar=false,BackColor=ink,Font=Font};
   note.Bounds=new Rectangle(area.Right-width-14,area.Bottom-height-14,width,height);
+  if(updateNotice!=null&&!updateNotice.IsDisposed&&note.Bounds.IntersectsWith(updateNotice.Bounds))
+   note.Top=Math.Max(area.Top,updateNotice.Top-height-Px(10));
   note.Controls.Add(new Panel{Dock=DockStyle.Left,Width=5,BackColor=coral});
   note.Controls.Add(new Label{Text=title,AutoEllipsis=true,ForeColor=Color.White,Font=new Font(Font,FontStyle.Bold),Left=Px(20),Top=Px(14),Width=width-Px(70),Height=Px(26)});
   var body=new Label{Text=detail,ForeColor=Color.WhiteSmoke,Left=Px(20),Top=Px(46),Width=width-Px(38),Height=height-Px(54),AutoEllipsis=true,UseMnemonic=false};
