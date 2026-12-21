@@ -4,6 +4,37 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 partial class Desk {
+ public static void TestControlModes(){
+  var sample=new SessionInfo();
+  sample.Add(1,"Console",4,"offline");sample.Add(2,"Console",0,"online");
+  if(sample.Active.Count!=1||!sample.Active.ContainsKey(2))throw new Exception("Active session filter");
+  if(ShadowControlArguments("pc.example.test",2)!="/v:pc.example.test /f /shadow:2 /control"||
+     RdpArguments("pc",null,false)!="/v:pc /f /prompt"||RdpArguments("pc",2,false)!="/v:pc /f /shadow:2")
+   throw new Exception("RDP mode separation");
+  foreach(int id in new[]{-1,0})try{ShadowControlArguments("pc",id);throw new Exception("Invalid session");}catch(ArgumentException){}
+  if(SelectSession(1,()=>-1)!=0||SelectSession(2,()=>1)!=1||SelectSession(2,()=>-1)!=-1)throw new Exception("Session selection");
+  try{SelectSession(0,()=>0);throw new Exception("No session");}catch(InvalidOperationException){}
+  int old=zoomPercent;
+  try{
+   foreach(int zoom in zoomSteps){
+    SetZoom(zoom);
+    foreach(string caption in new[]{"Обычное управление","Теневое управление","Закрыть"}){
+     using(var f=ControlModes("pc.example.test")){
+      Control target=null;
+      foreach(Control c in f.Controls){
+       if(c.Text==caption||c.AccessibleName==caption)target=c;
+       if(!f.ClientRectangle.Contains(c.Bounds))throw new Exception("Control menu bounds "+zoom);
+       foreach(Control other in f.Controls)if(other!=c&&other.Bounds.IntersectsWith(c.Bounds))throw new Exception("Control menu overlap");
+      }
+      if(target==null||f.CancelButton==null)throw new Exception("Missing control action");
+      typeof(Control).GetMethod("OnClick",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic).Invoke(target,new object[]{EventArgs.Empty});
+      if(f.DialogResult!=(caption=="Закрыть"?DialogResult.Cancel:caption=="Теневое управление"?DialogResult.OK:DialogResult.Yes))throw new Exception("Control choice");
+     }
+    }
+   }
+  }finally{SetZoom(old);}
+  Console.WriteLine("RDP control modes, active sessions, cancellation and all zoom levels OK");
+ }
  public static void TestUpdateNotice(){
   var currentVersion=new Version(BuildInfo.Version);
   var next=new Version(currentVersion.Major,currentVersion.Minor,currentVersion.Build+1);
@@ -682,6 +713,7 @@ partial class Desk {
 }
 class Tests{[STAThread]static void Main(string[] args){
  try{
+  Desk.TestControlModes();
   Desk.TestUpdateNotice();
   Desk.TestHover();
   Desk.TestAgreement();
