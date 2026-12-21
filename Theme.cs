@@ -213,7 +213,7 @@ partial class Desk {
  }
  struct IconColors {
   public Color Fill,Ink,Border;
-  static Color Blend(Color a,Color b,double t){
+  public static Color Blend(Color a,Color b,double t){
    return Color.FromArgb((int)Math.Round(a.R+(b.R-a.R)*t),(int)Math.Round(a.G+(b.G-a.G)*t),(int)Math.Round(a.B+(b.B-a.B)*t));
   }
   public IconColors(Color color,double t){
@@ -395,22 +395,29 @@ partial class Desk {
    if(full){
     Box(g,Color.FromArgb(249,209,163),15,Height-56,36,36,18);
     Txt(g,(localName??" ").Substring(0,1).ToUpper(),strong,ink,15,Height-56,36,36,true);
-    Txt(g,localName,strong,Color.White,60,Height-60,w-111,22);
-    Txt(g,Can(Grant.Admin)?"Администратор":"Пользователь",mini,pale,60,Height-39,w-111,20);
+    int available=ExitBounds().Left-66;
+    Txt(g,localName,strong,Color.White,60,Height-60,available,22);
+    Txt(g,Role,mini,pale,60,Height-39,available,20);
    }
    var exit=ExitBounds();
-   int dx=exit.X+8,dy=exit.Y+8;
-   var colors=new IconColors(Color.FromArgb(132,117,201),exitFade[0]);
-   ActionTile(g,exit.X,exit.Y,36,36,colors.Fill,colors.Border);
-   using(var p=new Pen(colors.Ink,2)){
-    p.StartCap=p.EndCap=LineCap.Round;
-    g.DrawLines(p,new[]{new Point(dx+8,dy),new Point(dx,dy),new Point(dx,dy+19),new Point(dx+8,dy+19)});
-    g.DrawLine(p,dx+6,dy+10,dx+20,dy+10);g.DrawLines(p,new[]{new Point(dx+15,dy+5),new Point(dx+20,dy+10),new Point(dx+15,dy+15)});
+   float cx=exit.X+18,cy=exit.Y+18;
+   using(var p=new Pen(IconColors.Blend(Color.White,Color.FromArgb(134,255,241),exitFade[0]),2.5f)){
+    p.StartCap=p.EndCap=LineCap.Round;p.LineJoin=LineJoin.Round;
+    g.DrawArc(p,cx-10.5f,cy-10.5f,21,21,228,312);
+    g.DrawLine(p,cx-10.5f,cy,cx+5,cy);
+    g.DrawLines(p,new[]{new PointF(cx+.5f,cy-4.5f),new PointF(cx+5,cy),new PointF(cx+.5f,cy+4.5f)});
    }
   }
+  string Role{get{return Can(Grant.Admin)?"Администратор":"Пользователь";}}
   Rectangle ExitBounds(){
    int w=Dip(Width)-5;
-   return new Rectangle(Dip(Width)>=185?w-48:(w-36)/2,Dip(Height)-56,36,36);
+   int left=(w-36)/2;
+   if(Dip(Width)>=185){
+    var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine;
+    int label=Math.Max(TextRenderer.MeasureText(localName??"",strong,Size.Empty,flags).Width,TextRenderer.MeasureText(Role,mini,Size.Empty,flags).Width);
+    left=Math.Min(w-40,60+Dip(label)+17);
+   }
+   return new Rectangle(left,Dip(Height)-56,36,36);
   }
   int Hit(int x,int y){
    if(y<MenuTop-16)return -2;if(ExitBounds().Contains(x,y))return -3;

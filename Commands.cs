@@ -187,7 +187,7 @@ partial class Desk {
   return scope;
  }
  class Nic{
-  public string Path,Mac,IP,Mask,Gateway,Name;
+  public string Path,Mac,IP,Mask,Gateway,Name,DhcpServer;
   public bool Dhcp;
   public override string ToString(){return Name+" • "+IP+" • "+Mac;}
  }
@@ -199,20 +199,41 @@ partial class Desk {
    int i=Array.FindIndex(ips,x=>x.Contains("."));
    if(i<0||i>=masks.Length)return;
    var gateways=r["DefaultIPGateway"] as string[];
-   nics.Add(new Nic{Path=r.Path.RelativePath,IP=ips[i],Mask=masks[i],Gateway=gateways==null?"":gateways.FirstOrDefault(x=>x.Contains("."))??"",Mac=r["MACAddress"].ToString(),Name=Convert.ToString(r["Description"]),Dhcp=Convert.ToBoolean(r["DHCPEnabled"])});
+   nics.Add(new Nic{Path=r.Path.RelativePath,IP=ips[i],Mask=masks[i],Gateway=gateways==null?"":gateways.FirstOrDefault(x=>x.Contains("."))??"",Mac=r["MACAddress"].ToString(),Name=Convert.ToString(r["Description"]),Dhcp=Convert.ToBoolean(r["DHCPEnabled"]),DhcpServer=Convert.ToString(r["DHCPServer"])});
   });
   return nics;
  }
- static uint AddressValue(string s){
+ static uint AddressValue(string s,string field){
   IPAddress addr;
-  if(!IPAddress.TryParse(s,out addr)||addr.AddressFamily!=AddressFamily.InterNetwork||addr.ToString()!=s)throw new Exception("Проверьте формат IPv4, маски и шлюза.");
+  if(!IPAddress.TryParse(s,out addr)||addr.AddressFamily!=AddressFamily.InterNetwork||addr.ToString()!=s)throw new ArgumentException(field+" • укажите четыре числа от 0 до 255 через точку.");
   var b=addr.GetAddressBytes();return ((uint)b[0]<<24)|((uint)b[1]<<16)|((uint)b[2]<<8)|b[3];
  }
- static void ValidateIP(Nic settings){
-  if(settings.Dhcp)return;
-  uint a=AddressValue(settings.IP),m=AddressValue(settings.Mask),g=AddressValue(settings.Gateway),wild=~m;
-  if(m==0||wild<3||(wild&(wild+1))!=0)throw new Exception("Некорректная маска подсети.");
-  foreach(uint ip in new[]{a,g})if((ip&m)!=(a&m)||(ip&wild)==0||(ip&wild)==wild||(ip>>24)==127||(ip>>24)>=224||(ip>>24)==0||a==g)throw new Exception("Проверьте адрес и шлюз. Они должны быть разными и находиться в одной подсети.");
+ static string Dotted(uint value){
+  return new IPAddress(new byte[]{(byte)(value>>24),(byte)(value>>16),(byte)(value>>8),(byte)value}).ToString();
+ }
+ static string ValidateIP(Nic settings){
+  if(settings.Dhcp)return "Параметры сети назначит DHCP-сервер.";
+  uint a=AddressValue(settings.IP,"IPv4");
+  int prefix;
+  string mask=settings.Mask;
+  if(mask.StartsWith("/"))mask=mask.Substring(1);
+  if(int.TryParse(mask,out prefix)){
+   if(prefix<1||prefix>30)throw new ArgumentException("Для этой настройки укажите префикс от /1 до /30.");
+   settings.Mask=Dotted(uint.MaxValue<<(32-prefix));
+  }
+  uint m=AddressValue(settings.Mask,"Маска"),wild=~m;
+  if(m==0||wild<3||(wild&(wild+1))!=0)throw new ArgumentException("Проверьте маску подсети. Пример 255.255.255.0 или /24.");
+  prefix=0;
+  for(uint bits=m;bits!=0;bits<<=1)prefix++;
+  uint network=a&m,broadcast=network|wild;
+  string range=Dotted(network+1)+" – "+Dotted(broadcast-1);
+  if((a>>24)==127||(a>>24)>=224||(a>>24)==0)throw new ArgumentException("Укажите обычный IPv4-адрес компьютера.");
+  if(a==network||a==broadcast)throw new ArgumentException("Нельзя назначить адрес сети или широковещательный адрес. Диапазон "+range+".");
+  uint g=AddressValue(settings.Gateway,"Шлюз");
+  if(a==g)throw new ArgumentException("Адрес шлюза совпадает с адресом компьютера.");
+  if((g&m)!=network||g==network||g==broadcast||(g>>24)==127||(g>>24)>=224||(g>>24)==0)
+   throw new ArgumentException("Шлюз "+settings.Gateway+" вне диапазона "+range+". Проверьте маску и шлюз целевого VLAN.");
+  return "Подсеть "+Dotted(network)+"/"+prefix+"   •   "+range;
  }
  static uint Invoke(ManagementObject obj,string method,params object[] args){
   using(var input=obj.GetMethodParameters(method)){
@@ -256,18 +277,20 @@ partial class Desk {
   }
  }
  Popup NetworkDialog(string host,List<Nic> adapters){
-   var f=new Popup("Сменить IP-адрес • "+host,"\uE701",560,466);
+   var f=new Popup("Сменить IP-адрес • "+host,"\uE701",560,500);
    var drop=Btn("",510,delegate{});drop.SetBounds(25,98,510,38);drop.BackColor=blue;
    f.Caption("Сетевой адаптер",26,67,510,26,strong,ink);
    var dhcp=new Tick{Text="Получать IPv4 автоматически по DHCP",Width=510,Height=26,Left=25,Top=149};
    f.Controls.AddRange(new Control[]{drop,dhcp});
    var fields=new TextBox[3];
    fields[0]=f.Field("IPv4","\uE839",25,188,246);
-   fields[1]=f.Field("Маска подсети","\uE71C",289,188,246);
+   fields[1]=f.Field("Маска или префикс /24","\uE71C",289,188,246);
    fields[2]=f.Field("Основной шлюз","\uE774",25,270,510);
    dhcp.CheckedChanged+=delegate{foreach(var field in fields)field.Enabled=!dhcp.Checked;};
    Nic selected=null;
+   var currentAddress=f.Caption("",26,397,508,32,mini,blue);
    Action<Nic> select=nic=>{
+    currentAddress.Text="Сейчас   "+nic.IP+"   •   "+(nic.Dhcp?"DHCP-сервер   "+(String.IsNullOrEmpty(nic.DhcpServer)?"неизвестен":nic.DhcpServer):"Статический адрес");
     selected=nic;drop.Text=nic.ToString()+"  ▾";fields[0].Text=nic.IP;fields[1].Text=nic.Mask;fields[2].Text=nic.Gateway;dhcp.Checked=nic.Dhcp;
    };
    select(adapters[0]);
@@ -279,10 +302,18 @@ partial class Desk {
     }
     menu.Closed+=delegate{f.BeginInvoke(new Action(menu.Dispose));};menu.Show(drop,new Point(0,drop.Height));
    };
-   f.Caption("При смене IP связь может прерваться до установки шлюза. DNS не меняется. Убедитесь, что новый адрес свободен.",26,343,508,54,mini,ink);
+   var hint=f.Caption("",26,340,508,56,mini,ink);
+   Func<Nic> readFields=()=>new Nic{Mac=selected.Mac,Path=selected.Path,IP=fields[0].Text.Trim(),Mask=fields[1].Text.Trim(),Gateway=fields[2].Text.Trim(),Dhcp=dhcp.Checked};
+   EventHandler preview=delegate{
+    try{
+     hint.Text=ValidateIP(readFields())+"\r\nСмена IP не переключает VLAN. Проверьте маршрут и доступность адреса.";
+     hint.ForeColor=ink;
+    }catch(ArgumentException ex){hint.Text=ex.Message;hint.ForeColor=Color.Firebrick;}
+   };
+   foreach(var field in fields)field.TextChanged+=preview;
+   dhcp.CheckedChanged+=preview;preview(null,EventArgs.Empty);
    var go=Btn("Продолжить",175,delegate{
-    var nic=selected;
-    var change=new Nic{Mac=nic.Mac,Path=nic.Path,IP=fields[0].Text.Trim(),Mask=fields[1].Text.Trim(),Gateway=fields[2].Text.Trim(),Dhcp=dhcp.Checked};
+    var change=readFields();
     try{ValidateIP(change);}catch(Exception ex){ShowCommandNotice(f,NoticeKind.Error,"Проверьте данные",ex.Message);return;}
     f.Tag=change;f.DialogResult=DialogResult.OK;
    });f.Actions(go);f.Finish();return f;
@@ -329,6 +360,35 @@ partial class Desk {
   if(!accepted)throw new Exception("ОС не ответила.");
   return "Windows приняла команду.";
  }
+ static bool RpcUnavailable(Exception ex){
+  var native=ex as System.ComponentModel.Win32Exception;
+  return ex.HResult==unchecked((int)0x800706BA)||native!=null&&native.NativeErrorCode==1722;
+ }
+ static string AlternateAddress(string host,string dns,string[] currentAddresses){
+  IPAddress resolver;
+  if(!IPAddress.TryParse(dns,out resolver)||resolver.AddressFamily!=AddressFamily.InterNetwork)return null;
+  string candidate=DirectA(host,resolver);
+  return currentAddresses.Contains(candidate)?null:candidate;
+ }
+ async Task<ManagementScope> NetworkScope(Server server,string host,string target){
+  try{return await Task.Run(()=>Remote(server,target,host));}
+  catch(Exception ex){if(!RpcUnavailable(ex))throw;}
+  string[] addresses=await Task.Run(()=>{
+   try{return Dns.GetHostAddresses(target).Where(ip=>ip.AddressFamily==AddressFamily.InterNetwork).Select(ip=>ip.ToString()).ToArray();}
+   catch(SocketException){return new string[0];}
+  });
+  string detail="Сервер RPC недоступен. Адаптеры не прочитаны. Адрес не менялся.\r\nАдрес подключения: "+(addresses.Length==0?target:String.Join(", ",addresses));
+  string alternative=null;
+  try{alternative=await Task.Run(()=>AlternateAddress(host,server.Dns,addresses));}
+  catch(Exception ex){detail+="\r\n"+ex.Message;}
+  if(IsDisposed||Disposing)return null;
+  if(alternative==null)throw new IOException(detail+"\r\nСверьте адрес с DNS и арендой DHCP. Проверьте маршрут между VLAN и доступ WMI/RPC.");
+  Require(Grant.Execute|Grant.Commands);
+  if(!ShowCommandNotice(this,NoticeKind.Confirm,"Другой адрес в DNS",host+"\r\n"+detail+"\r\nРезервный DNS вернул "+alternative+". Проверить этот адрес?","Проверить"))return null;
+  Require(Grant.Execute|Grant.Commands);
+  Record("Проверка адреса из резервного DNS",host+" • "+alternative);
+  return await Task.Run(()=>Remote(server,alternative,host));
+ }
  async Task Manage(string host,int action){
   Require(Grant.Execute|Grant.Commands);
   if(!Host(host)||!machines.Any(r=>r[1]==host)||active<0)return;
@@ -347,10 +407,12 @@ partial class Desk {
    }else{
     status.Text="Проверка компьютера "+host+"…";
     var target=await Task.Run(()=>ResolveTarget(host,server.Dns));
-    var scope=await Task.Run(()=>Remote(server,target,host));
+    var scope=action==2?await NetworkScope(server,host,target):await Task.Run(()=>Remote(server,target,host));
+    if(scope==null||IsDisposed||Disposing)return;
     Nic change=null;
     string prompt=host+"   /   "+target;
     if(action==2){
+     prompt=host+"   /   "+scope.Path.Server;
      var adapters=await Task.Run(()=>Adapters(scope));
      change=NetworkForm(host,adapters);if(change==null)return;
      prompt+="\r\n"+change.Mac+"\r\n"+(change.Dhcp?"DHCP":change.IP+"   "+change.Mask+"   "+change.Gateway)+"\r\nСвязь с этим ПК может прерваться.";

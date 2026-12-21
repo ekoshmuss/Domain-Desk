@@ -5,6 +5,13 @@ using System.Threading.Tasks;
 using System.Security.Cryptography;
 partial class Desk {
  public static void TestControlModes(){
+  var vlan=new Nic{IP="172.17.17.42",Mask="/23",Gateway="172.17.16.1"};
+  if(!ValidateIP(vlan).Contains("172.17.16.0/23")||vlan.Mask!="255.255.254.0")throw new Exception("VLAN prefix");
+  vlan.Mask="24";
+  try{ValidateIP(vlan);throw new Exception("Wrong gateway accepted");}catch(ArgumentException){}
+  if(!RpcUnavailable(new System.Runtime.InteropServices.COMException("RPC",unchecked((int)0x800706BA)))||
+    RpcUnavailable(new UnauthorizedAccessException())||RpcUnavailable(new Exception("Имя ПК не совпадает")))throw new Exception("RPC classification");
+  Console.WriteLine("Subnet range, wrong gateway and RPC classification OK");
   var sample=new SessionInfo();
   sample.Add(1,"Console",4,"offline");sample.Add(2,"Console",0,"online");
   if(sample.Active.Count!=1||!sample.Active.ContainsKey(2))throw new Exception("Active session filter");
