@@ -35,11 +35,13 @@ partial class Desk {
    add.Enabled=servers.Count<Limit;add.BackColor=mint;serverList.Controls.Add(add);
   }
   AddZoomCard();
-  if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=207,Font=normal});
+  AddRouteCard();
+  const int listTop=280;
+  if(servers.Count==0)serverList.Controls.Add(new Label{Text="Серверы ещё не добавлены",AutoSize=true,Left=4,Top=listTop+23,Font=normal});
   for(int i=0;i<servers.Count;i++){
    int index=i;
    var row=new ServerLine(servers[i].Name);
-   row.SetBounds(0,184+i*73,Dip(serverList.ClientSize.Width)-5,63);
+   row.SetBounds(0,listTop+i*73,Dip(serverList.ClientSize.Width)-5,63);
    row.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
    if(EditSettings){
     var pencil=(SoftButton)Btn("",35,delegate{OpenEditor(index);});
@@ -58,14 +60,14 @@ partial class Desk {
   count.AutoSize=false;count.Width=Px(165);count.Height=Px(26);
   find.SizeChanged+=delegate{count.Visible=!find.Expanded;};
   var lines=serverList.Controls.OfType<ServerLine>().ToArray();
-  var empty=new Label{Text="Серверы не найдены",Font=normal,ForeColor=blue,AutoSize=true,Left=Px(4),Top=Px(207),Visible=false};
+  var empty=new Label{Text="Серверы не найдены",Font=normal,ForeColor=blue,AutoSize=true,Left=Px(4),Top=Px(listTop+23),Visible=false};
   serverList.Controls.Add(empty);
   find.Input.TextChanged+=delegate{
    serverList.SuspendLayout();serverList.AutoScrollPosition=Point.Empty;
    int n=0;
    for(int i=0;i<lines.Length;i++){
     bool match=ServerMatches(servers[i],find.Input.Text);
-    lines[i].Visible=match;if(match)lines[i].Top=Px(184+73*n++);
+    lines[i].Visible=match;if(match)lines[i].Top=Px(listTop+73*n++);
    }
    empty.Visible=lines.Length>0&&n==0;
    serverList.ResumeLayout();

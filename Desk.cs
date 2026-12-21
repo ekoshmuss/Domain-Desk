@@ -57,6 +57,10 @@ partial class Desk : Form {
   }
  }
  [STAThread] static void Main(){
+  var args=Environment.GetCommandLineArgs();
+  if(args.Length>1&&args[1]=="--temporary-route"){
+   Environment.ExitCode=RouteWorker(args);return;
+  }
   using(var gate=new System.Threading.Mutex(false,InstanceName())){
    bool acquired=false;
    try{

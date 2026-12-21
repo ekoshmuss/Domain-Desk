@@ -4,6 +4,17 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 using System.Security.Cryptography;
 partial class Desk {
+ public static void TestRouting(){
+  var row=RouteInput("172.20.7.66","/24","192.168.9.1");
+  if(row.Network!="172.20.7.0/24"||row.Valid!=1800||row.Preferred!=1800||!row.Matches(row))throw new Exception("Route normalization");
+  if(RouteInput("10.5.9.7","32","192.168.9.1").Network!="10.5.9.7/32")throw new Exception("Host route");
+  var other=row;other.Immortal=1;if(row.Matches(other))throw new Exception("Persistent route");
+  foreach(string s in new[]{"172.20.7.66 0","172.20.7.66 11","172.20.7.66 33","192.168.9.22 24","8.8.8.8 32","10.0.0.256 32"}){
+   try{RouteInput(s.Split(' ')[0],s.Split(' ')[1],"192.168.9.1");}catch(ArgumentException){continue;}
+   throw new Exception("Invalid route "+s);
+  }
+  if(!Routes().Exists(r=>r.Network=="127.0.0.1/32")||!CurrentPath("127.0.0.1",row).Contains("127.0.0.1/32"))throw new Exception("Windows route layout");
+ }
  public static void TestControlModes(){
   var vlan=new Nic{IP="172.17.17.42",Mask="/23",Gateway="172.17.16.1"};
   if(!ValidateIP(vlan).Contains("172.17.16.0/23")||vlan.Mask!="255.255.254.0")throw new Exception("VLAN prefix");
@@ -743,6 +754,7 @@ partial class Desk {
 }
 class Tests{[STAThread]static void Main(string[] args){
  try{
+  Desk.TestRouting();
   Desk.TestControlModes();
   Desk.TestUpdateNotice();
   Desk.TestHover();
