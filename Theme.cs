@@ -335,19 +335,40 @@ partial class Desk {
    if(full)Txt(g,tab.Text,strong,color,53,y,width-63,Step-7,false,clipped);
   }
 
-  int Step{get{return Math.Min(51,Math.Max(30,(Dip(Height)-(Dip(Height)>660?282:201))/Math.Max(1,app.tabs.TabCount)));}}
-  int Y(int i){return 92+i*Step;}
+  int MenuTop{get{return 92+Math.Max(0,Math.Min(27,(Dip(Width)-70)*27/115));}}
+  int Step{get{return Math.Min(51,Math.Max(30,(Dip(Height)-MenuTop-(Dip(Height)>660?190:109))/Math.Max(1,app.tabs.TabCount)));}}
+  int Y(int i){return MenuTop+i*Step;}
+  static void Lettering(Graphics g,string text,Font face,Color color,int x,int y,int room,float spacing){
+   using(var format=StringFormat.GenericTypographic)
+   using(var brush=new SolidBrush(color)){
+    format.FormatFlags|=StringFormatFlags.MeasureTrailingSpaces;
+    float width=g.MeasureString(text,face,PointF.Empty,format).Width;
+    float gap=Math.Min(spacing,(room-width)/(text.Length-1));
+    float left=x;
+    foreach(char c in text){
+     string glyph=c.ToString();
+     g.DrawString(glyph,face,brush,left,y,format);
+     left+=g.MeasureString(glyph,face,PointF.Empty,format).Width+gap;
+    }
+   }
+  }
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);bool full=Width>=185;int w=Width-5;
    Shadow(g,-22,0,w+23,Height-2,22);
    Box(g,blue,-22,0,w+22,Height,22);
    if(full){
-    g.DrawImage(logo,10,12,32,32);
-    Txt(g,"DOMAINDESK",strong,Color.White,48,12,w-88,32);
-    Txt(g,"Ваш помощник в сложном",mini,pale,10,47,w-20,23,true);
+    var accent=Color.FromArgb(134,255,241);
+    g.DrawImage(logo,17,14,34,34);
+    using(var title=new Font("Segoe UI",w<218?14:16,FontStyle.Bold,GraphicsUnit.Pixel))
+     Lettering(g,"DOMAINDESK",title,Color.White,62,19,w-107,1.05f);
+    Box(g,accent,19,57,3,34,1);
+    using(var tagline=new Font("Segoe UI Semibold",11,GraphicsUnit.Pixel)){
+     Lettering(g,"ВАШ ПОМОЩНИК",tagline,Color.White,33,53,w-45,1.6f);
+     Lettering(g,"В СЛОЖНОМ",tagline,accent,33,72,w-45,1.6f);
+    }
    }
-   Txt(g,"\uE700",symbol,Color.White,full?w-42:5,full?12:18,full?32:w-10,full?32:45,true);
-   Box(g,Color.FromArgb(149,136,207),15,78,w-30,1,0);
+   Txt(g,"\uE700",symbol,Color.White,full?w-42:5,full?14:18,full?32:w-10,full?32:45,true);
+   Box(g,Color.FromArgb(149,136,207),15,MenuTop-15,w-30,1,0);
    int selected=app.tabs.SelectedIndex;
    position=movement.IsRunning?origin+(selected-origin)*SelectionProgress(movement):selected;
    int top=Y(0)+(int)Math.Round(position*Step),height=Step-7;
@@ -392,7 +413,7 @@ partial class Desk {
    return new Rectangle(Dip(Width)>=185?w-48:(w-36)/2,Dip(Height)-56,36,36);
   }
   int Hit(int x,int y){
-   if(y<76)return -2;if(ExitBounds().Contains(x,y))return -3;
+   if(y<MenuTop-16)return -2;if(ExitBounds().Contains(x,y))return -3;
    for(int i=0;i<app.tabs.TabCount;i++)if(y>=Y(i)&&y<Y(i)+Step-7)return i;return -1;
   }
   protected override void OnMouseMove(MouseEventArgs e){
