@@ -16,22 +16,57 @@ partial class Desk{
 
   public Action<int,Point> Open;
   public Action HeaderChanged;
-  public int IpOrder;
+  public int SortColumn=-1,SortDirection;
   public string NetworkFilter="";
-  public bool NeedsStates{get{return IpOrder!=0||NetworkFilter!="";}}
+  public bool NeedsStates{get{return SortColumn>=2&&SortColumn<=4||NetworkFilter!="";}}
   public bool Collecting;
+  const int FilterHit=6;
+  int ColumnWidth(int room,int j){
+   int width=room*Weights[j]/100;
+   if(HeaderChanged==null||j!=3&&j!=4)return width;
+   int extra=Math.Max(0,Math.Min(22,89-room*Weights[3]/100));
+   return j==3?width+extra:width-extra;
+  }
   int HeaderAt(int x){
    if(HeaderChanged==null)return -1;
    int left=41,room=ActionLeft-left;
    for(int j=0;j<Weights.Length;j++){
-    int right=left+room*Weights[j]/100;
-    if(x>=left&&x<right)return j==2||j==3?j:-1;
+    int right=left+ColumnWidth(room,j);
+    if(x>=left&&x<right)return j==3&&x>=right-21?FilterHit:j;
     left=right;
    }
    return -1;
   }
-  public void CycleIP(){
-   IpOrder=IpOrder==0?1:IpOrder==1?-1:0;HeaderChanged();
+  public void SortBy(int column){
+   SortDirection=SortColumn==column?-SortDirection:1;
+   SortColumn=column;HeaderChanged();
+  }
+  public void ResetOrder(){SortColumn=-1;SortDirection=0;}
+  static void Triangle(Graphics g,int x,int y,bool up,Color color){
+   int d=up?3:-3;
+   using(var brush=new SolidBrush(color))
+    g.FillPolygon(brush,new[]{new Point(x-4,y+d),new Point(x+4,y+d),new Point(x,y-d)});
+  }
+  void SortHeader(Graphics g,int j,string label,int x,int col){
+   bool active=SortColumn==j;
+   int room=col-(j==3?21:0);
+   var face=room<92?mini:strong;
+   if(j==2&&room<90)label="IP";
+   int width=Math.Min(room-21,Dip(TextRenderer.MeasureText(label,face,Size.Empty,TextFormatFlags.NoPadding).Width)+2);
+   int arrow=x+width+9;
+   var accent=Color.FromArgb(137,255,237);
+   if(active)Box(g,Color.FromArgb(81,65,155),x-5,7,width+23,32,10);
+   Txt(g,label,face,Color.White,x,0,width,Header);
+   if(active)Triangle(g,arrow,23,SortDirection>0,accent);
+   else{
+    Triangle(g,arrow,18,true,pale);
+    Triangle(g,arrow,28,false,pale);
+   }
+   if(j==3){
+    int cx=x+col-12;
+    if(NetworkFilter!="")Box(g,accent,cx-10,12,20,22,6);
+    Txt(g,"\uE71C",rowIcon,NetworkFilter==""?Color.White:ink,cx-10,0,20,Header,true);
+   }
   }
   public void SetNetwork(string filter){NetworkFilter=filter;HeaderChanged();}
   void NetworkMenu(int x){
@@ -107,11 +142,9 @@ partial class Desk{
    if(e.Button!=MouseButtons.Left)return;
    Focus();
    if(Dip(e.Y)<Header){
-    if(e.Clicks==1){
-     int header=HeaderAt(Dip(e.X));
-     if(header==2)CycleIP();
-     if(header==3)NetworkMenu(Dip(e.X));
-    }
+    int header=HeaderAt(Dip(e.X));
+    if(header==FilterHit)NetworkMenu(Dip(e.X));
+    else if(header>=0)SortBy(header);
     return;
    }
    if(OnTrack(Dip(e.X),Dip(e.Y))){
@@ -182,17 +215,10 @@ partial class Desk{
    int x=left;
    if(Devices)Txt(g,"\uE7F4",rowIcon,Color.White,12,0,23,Header,true);
    for(int j=0;j<Titles.Length;j++){
-    int col=room*Weights[j]/100;
+    int col=ColumnWidth(room,j);
     string label=Titles[j].ToUpperInvariant();
-    if(HeaderChanged!=null&&j==2)label=(col<95?"IP":label)+(IpOrder==1?" ↑":IpOrder==-1?" ↓":" ↕");
-    if(HeaderChanged!=null&&j==3){
-     if(NetworkFilter!=""){
-      Box(g,lav,x-4,9,col-3,28,10);
-      label=NetworkFilter;
-     }
-     Txt(g,label,col<102?mini:strong,Color.White,x,0,col-22,Header);
-     Txt(g,"▾",strong,Color.White,x+col-22,0,16,Header,true);
-    }else Txt(g,label,strong,Color.White,x,0,col-3,Header);
+    if(HeaderChanged!=null)SortHeader(g,j,label,x,col);
+    else Txt(g,label,strong,Color.White,x,0,col-3,Header);
     x+=col;
    }
    for(int r=Start;r<End;r++){
@@ -210,7 +236,7 @@ partial class Desk{
     if(locked)Box(g,Color.FromArgb(237,155,26),0,y,4,RowHeight,0);
     if(Devices)Txt(g,on?"\uE73D":"\uE739",rowIcon,on?Color.White:lav,12,y,23,RowHeight,true);
     for(int j=0;j<Titles.Length;j++){
-     int col=room*Weights[j]/100;
+     int col=ColumnWidth(room,j);
      string value=entry.SubItems[j].Text;
      if(state!=DirectoryState.Active&&j==0){
       string label=locked?"Заблокирован":disabled?"Отключён":"Нет данных";

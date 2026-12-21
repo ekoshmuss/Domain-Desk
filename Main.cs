@@ -108,20 +108,27 @@ partial class Desk {
    }
    if(index==3)rows=machines.Where(r=>fav.Contains(r[1]));
    if(devices&&bar.Mode>0)rows=rows.Where(r=>(r[5]=="Компьютер")==(bar.Mode==1));
-   if(index==0){
+   if(index==0||index==7){
     list.Collecting=(scanning||loginNetwork)&&list.NeedsStates&&machines.Any(r=>!stateCache.ContainsKey(r[1]));
     if(list.NetworkFilter!="")rows=rows.Where(r=>MatchNetwork(r[1],list.NetworkFilter));
-    if(list.IpOrder!=0)rows=OrderByIP(rows,list.IpOrder);
+    if(list.SortColumn==2)rows=OrderByIP(rows,list.SortDirection);
    }
    list.BeginUpdate();list.Items.Clear();
    foreach(var row in rows)if((index==1?row.Take(4):row).Any(x=>x.IndexOf(find.Text,StringComparison.CurrentCultureIgnoreCase)>=0)||(devices&&MatchesStatus(row[1],find.Text))){
     var item=new ListViewItem(index==1?row.Take(4).ToArray():row){Tag=row};if(devices)PaintRow(item,row);list.Items.Add(item);
    }
+   int column=list.SortColumn;
+   if(column>=0&&column!=2){
+    var ordered=list.SortDirection>0
+     ?list.Items.OrderBy(item=>item.SubItems[column].Text,StringComparer.CurrentCultureIgnoreCase)
+     :list.Items.OrderByDescending(item=>item.SubItems[column].Text,StringComparer.CurrentCultureIgnoreCase);
+    list.Items=ordered.ToList();
+   }
    list.EndUpdate();
   };
   renders[index]=render;bar.Changed=delegate{list.Start=0;render();};find.TextChanged+=delegate{bar.Changed();};
   if(index==1&&Can(Grant.Admin))list.Open=async (r,p)=>await EditDirectoryUser((string[])list.Items[r].Tag);
-  if(index==0)list.HeaderChanged=bar.Changed;
+  if(index==0||index==7)list.HeaderChanged=bar.Changed;
   Action<int> toggle=r=>{
    string host=list.Items[r].SubItems[1].Text;bool added=fav.Add(host);if(!added)fav.Remove(host);
    File.WriteAllLines(stars,fav);status.Text=host+(added?" добавлен в избранное":" удалён из избранного");if(index==3)render();else list.Invalidate();

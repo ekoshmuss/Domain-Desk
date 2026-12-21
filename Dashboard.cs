@@ -81,7 +81,7 @@ partial class Desk {
   if(!tabs.Enabled||!catalogReady||homeTable==null||!ShowTab(Grant.Home))return;
   managementFilters.Mode=metric==Metric.PC?1:metric==Metric.Controller?2:0;
   homeTable.NetworkFilter=(int)metric<2?"":networkNames[(int)metric-2];
-  homeTable.IpOrder=0;homeTable.Start=0;
+  homeTable.ResetOrder();homeTable.Start=0;
   managementFilters.Search.Clear();managementFilters.Invalidate();
   tabs.SelectedTab=managementPage;homeTable.Focus();
  }

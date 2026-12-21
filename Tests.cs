@@ -192,9 +192,32 @@ partial class Desk {
   }finally{app.tabs=original;}
   Console.WriteLine("Expanded and compact menu, intermediate frame, rapid selection and reset OK");
  }
+ static void TestColumnSort(Desk app){
+  var a=MachineRow("Alpha","z.test","516");
+  var b=MachineRow("beta","a.test","515");
+  app.machines.Add(a);app.machines.Add(b);
+  app.stateCache[a[1]]=new MachineInfo{Address="192.0.2.105",Network="В сети",Session="Zoya"};
+  app.stateCache[b[1]]=new MachineInfo{Address="192.0.2.9",Network="Нет ответа",Session="anna"};
+  var first=new[]{a,b,b,a,b,b};
+  foreach(int page in new[]{0,7}){
+   var list=app.machineLists.Find(t=>(int)t.Parent.Tag==page);
+   for(int j=0;j<6;j++){
+    list.SortBy(j);
+    if(list.Items.Count!=2||list.Items[0].Tag!=first[j])throw new Exception("Ascending "+page+" "+j);
+    list.SortBy(j);
+    if(list.Items[1].Tag!=first[j])throw new Exception("Descending "+page+" "+j);
+   }
+   list.SetNetwork("В сети");list.SortBy(2);
+   if(list.Items.Count!=1||list.Items[0].Tag!=a)throw new Exception("Filtered sort");
+   list.ResetOrder();list.SetNetwork("");
+  }
+  app.machines.Clear();app.stateCache.Clear();
+  Console.WriteLine("All six columns, both directions, filters, management and commands OK");
+ }
  static void TestRefresh(){
   using(var app=new Desk(true)){
    TestRail(app);
+   TestColumnSort(app);
    int network=0,sessions=0;
    app.catalogReady=true;
    app.machines.Add(MachineRow("A","a.example.test","515"));
@@ -211,7 +234,7 @@ partial class Desk {
    app.ScanMachines(app.monitoring,true).GetAwaiter().GetResult();
    if(network!=2||sessions!=0||app.monitorClock.Interval!=30000)throw new Exception("Dashboard checks");
    app.tabs.SelectedTab=app.managementPage;
-   app.managementFilters.Search.Text="a";app.homeTable.CycleIP();app.RenderCurrent();
+   app.managementFilters.Search.Text="a";app.homeTable.SortBy(2);app.RenderCurrent();
    app.ScanMachines(app.monitoring,true).GetAwaiter().GetResult();
    if(network!=2||sessions!=0||app.monitorClock.Enabled)throw new Exception("Unexpected automatic refresh");
    app.ScanMachines(app.managementPage,false).GetAwaiter().GetResult();
@@ -549,11 +572,11 @@ partial class Desk {
     Console.WriteLine("All four AD dashboard counters, navigation, empty and unknown states OK");
     foreach(Metric metric in Enum.GetValues(typeof(Metric))){
      f.tabs.SelectedTab=f.monitoring;f.UpdateSummary();
-     f.managementFilters.Search.Text="stale";f.homeTable.Start=100;f.homeTable.IpOrder=-1;
+     f.managementFilters.Search.Text="stale";f.homeTable.SortBy(2);f.homeTable.Start=100;
      f.homeTable.NetworkFilter="Нет DNS";f.managementFilters.Mode=2;
      f.overview.Links[(int)metric].PerformClick();
      var result=f.homeTable;
-     if(f.tabs.SelectedTab!=f.managementPage||result.Start!=0||result.IpOrder!=0||f.managementFilters.Search.Text!="")throw new Exception("Navigation "+metric);
+     if(f.tabs.SelectedTab!=f.managementPage||result.Start!=0||result.SortColumn!=-1||f.managementFilters.Search.Text!="")throw new Exception("Navigation "+metric);
      if(result.Items.Count!=(metric==Metric.PC?4:1))throw new Exception("Dashboard count "+metric);
      if(result.Items[0].Tag!=(new[]{row,ctrl,row,ctrl,pc2,noDns,unknownPc}[(int)metric]))throw new Exception("Dashboard row "+metric);
     }
@@ -570,17 +593,17 @@ partial class Desk {
     f.machines.Add(second);f.machines.Add(third);f.machines.Add(last);
     f.stateCache[second[1]]=new MachineInfo{Address="192.0.2.2",Network="Нет ответа"};
     f.stateCache[third[1]]=new MachineInfo{Address="192.0.2.101",Network="В сети"};
-    tab.CycleIP();
+    tab.SortBy(2);
     if(tab.Items[0].Tag!=second||tab.Items[1].Tag!=row||tab.Items[2].Tag!=third||tab.Items[3].Tag!=last)throw new Exception("Numeric IP order");
     tab.SetNetwork("Нет ответа");
     if(tab.Items.Count!=1||tab.Items[0].Tag!=second)throw new Exception("No reply");
     tab.SetNetwork("В сети");
-    tab.CycleIP();
+    tab.SortBy(2);
     if(tab.Items.Count!=2||tab.Items[0].Tag!=third||tab.Items[1].Tag!=row)throw new Exception("Online descending");
     f.ApplyState(last[1],new MachineInfo{Address="192.0.2.200",Network="В сети"});
     f.renders[0]();
     if(tab.Items.Count!=3||tab.Items[0].Tag!=last)throw new Exception("Delayed state");
-    tab.SetNetwork("");tab.CycleIP();
+    tab.ResetOrder();tab.SetNetwork("");
     if(tab.Items.Count!=4||tab.Items[0].Tag!=row||tab.NeedsStates)throw new Exception("Clear filters");
     f.machines.RemoveRange(1,3);f.renders[0]();
     Console.WriteLine("IP order, network filters, late results and reset OK");
