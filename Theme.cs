@@ -342,11 +342,11 @@ partial class Desk {
    Shadow(g,-22,0,w+23,Height-2,22);
    Box(g,blue,-22,0,w+22,Height,22);
    if(full){
-    g.DrawImage(logo,10,22,32,32);
-    Txt(g,"DOMAINDESK",strong,Color.White,48,20,113,21);
-    Txt(g,"R D P   /   "+BuildInfo.Version,mini,pale,48,40,114,18);
+    g.DrawImage(logo,10,12,32,32);
+    Txt(g,"DOMAINDESK",strong,Color.White,48,12,w-88,32);
+    Txt(g,"Ваш помощник в сложном",mini,pale,10,47,w-20,23,true);
    }
-   Txt(g,"\uE700",symbol,Color.White,full?w-42:5,18,full?32:w-10,45,true);
+   Txt(g,"\uE700",symbol,Color.White,full?w-42:5,full?12:18,full?32:w-10,full?32:45,true);
    Box(g,Color.FromArgb(149,136,207),15,78,w-30,1,0);
    int selected=app.tabs.SelectedIndex;
    position=movement.IsRunning?origin+(selected-origin)*SelectionProgress(movement):selected;
