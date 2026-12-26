@@ -30,14 +30,77 @@ partial class Desk {
   mint=Shade(night?0x277361:0x26745E);coral=Shade(night?0xB04836:0xAD462C);
   amber=Shade(night?0xF9B765:0xCD7A24);warning=Shade(night?0xFFAA8D:0xA03623);success=Shade(night?0x92D9C6:0x236C58);
  }
+ static void ApplySwatch(Color[] c){
+  paper=c[0];ink=c[1];lav=c[2];aqua=c[3];mint=c[4];coral=c[5];pale=c[6];blue=c[7];
+  tile=c[8];side=c[9];muted=c[10];brand=c[11];onBrand=c[12];amber=c[13];warning=c[14];success=c[15];
+ }
+ static Color[] MixTheme(Color[] from,Color[] to,double t){
+  if(t<=0)return from;
+  if(t>=1)return to;
+  var frame=new Color[to.Length];
+  for(int i=0;i<frame.Length;i++){
+   Color c=from[i]==to[i]?to[i]:IconColors.Blend(from[i],to[i],t);
+   // Keep each role identifiable even when adjacent RGB values round to the same pixel.
+   while(Array.IndexOf(frame,c,0,i)>=0)c=Shade((c.ToArgb()+1)&0xffffff);
+   frame[i]=c;
+  }
+  return frame;
+ }
  static void Recolor(Control root,Color[] before,Color[] after){
   Func<Color,Color> convert=c=>{int i=Array.IndexOf(before,c);return i<0?c:after[i];};
+  RecolorTree(root,convert);
+  root.Invalidate(true);
+ }
+ static void RecolorTree(Control root,Func<Color,Color> convert){
   var background=root.BackColor;var text=root.ForeColor;
-  foreach(Control child in root.Controls)Recolor(child,before,after);
-  root.BackColor=convert(background);root.ForeColor=convert(text);
+  foreach(Control child in root.Controls)RecolorTree(child,convert);
+  var bg=convert(background);var fg=convert(text);
+  if(background!=bg)root.BackColor=bg;
+  if(text!=fg)root.ForeColor=fg;
   var button=root as SoftButton;if(button!=null)button.Surface=convert(button.Surface);
   var metric=root as MetricButton;if(metric!=null)metric.Accent=convert(metric.Accent);
-  root.Invalidate();
+  var strip=root as SummaryStrip;
+  if(strip!=null)foreach(var card in strip.Cards){
+   card.First=convert(card.First);card.Second=convert(card.Second);
+  }
+ }
+ const int ThemeDuration=280;
+ readonly Timer themeTimer=new Timer{Interval=15};
+ readonly System.Diagnostics.Stopwatch themeClock=new System.Diagnostics.Stopwatch();
+ Color[] fadeFrom,fadeTo;
+ double switchFrom,switchPosition=night?1:0;
+ void SetupThemeAnimation(){
+  themeTimer.Tick+=delegate{
+   double elapsed=themeClock.Elapsed.TotalMilliseconds;
+   RenderThemeFrame(elapsed/ThemeDuration);
+  };
+  Deactivate+=delegate{FinishTheme();};
+  FormClosing+=delegate{FinishTheme();};
+  Disposed+=delegate{themeTimer.Dispose();};
+ }
+ void FinishTheme(){if(fadeTo!=null)RenderThemeFrame(1);}
+ void StartTheme(int value,bool animate){
+  // Retarget from what is actually visible, including a partially completed transition.
+  fadeFrom=Swatch();switchFrom=switchPosition;
+  SetScheme(value);fadeTo=Swatch();ApplySwatch(fadeFrom);
+  ThemeTitle();
+  if(!animate){FinishTheme();return;}
+  themeClock.Restart();themeTimer.Start();
+ }
+ void RenderThemeFrame(double progress){
+  if(fadeTo==null)return;
+  double t=Math.Max(0,Math.Min(1,progress));
+  t=t*t*(3-2*t);
+  var before=Swatch();var frame=MixTheme(fadeFrom,fadeTo,t);
+  ApplySwatch(frame);
+  switchPosition=switchFrom+((night?1:0)-switchFrom)*t;
+  rail.AnimateTheme(switchPosition);
+  Recolor(this,before,frame);
+  if(toast!=null&&!toast.IsDisposed)Recolor(toast,before,frame);
+  if(updateNotice!=null&&!updateNotice.IsDisposed)Recolor(updateNotice,before,frame);
+  if(t>=1){
+   themeClock.Reset();themeTimer.Stop();fadeFrom=fadeTo=null;
+  }
  }
  [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
  static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
@@ -51,11 +114,7 @@ partial class Desk {
   var previous=current.Appearance;
   try{current.Appearance=(byte)value;Save(false);}
   catch(Exception ex){current.Appearance=previous;Failure("Оформление не сохранено",ex.Message);return;}
-  var old=Swatch();SetScheme(value);var next=Swatch();
-  Recolor(this,old,next);ThemeTitle();
-  if(toast!=null&&!toast.IsDisposed)Recolor(toast,old,next);
-  if(monitoring!=null)UpdateSummary();
-  rail.AnimateTheme();
+  StartTheme(value,Visible&&IsHandleCreated&&SystemInformation.IsMenuAnimationEnabled);
  }
  static readonly int[] zoomSteps={90,100,110,115,120,125,130,135,140,150,160,175,200};
  static string profileKey{get{return @"HKEY_CURRENT_USER\Software\DomainDesk"+(folder==Locations.Root?"":@"\Profiles\"+System.IO.Path.GetFileName(folder));}}
@@ -322,7 +381,7 @@ partial class Desk {
     }
    }else{
     Box(g,c,0,0,Width,Height,10);
-    Txt(g,Glyph??Text,Glyph==null?strong:symbol,Enabled?Contrast(c):muted,4,0,Width-8,Height,true);
+    Txt(g,Glyph??Text,Glyph==null?strong:symbol,Enabled?(BackColor==brand?onBrand:Contrast(c)):muted,4,0,Width-8,Height,true);
    }
    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(Px(6),Px(6),Px(Width-12),Px(Height-12)));
   }
@@ -465,9 +524,7 @@ partial class Desk {
   return t*t*(3-2*t);
  }
  class ThemeSwitch:Button{
-  readonly Timer timer=new Timer{Interval=15};
-  readonly System.Diagnostics.Stopwatch watch=new System.Diagnostics.Stopwatch();
-  double pos=night?1:0,from;
+  double pos=night?1:0;
   public ThemeSwitch(Desk owner){
    FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;DoubleBuffered=true;ResizeRedraw=true;
    BackColor=side;Cursor=Cursors.Default;AccessibleName="Сменить тему";
@@ -478,16 +535,9 @@ partial class Desk {
     bool dark=mouse!=null&&Dip(Width)>=85?mouse.X>=Width/2:!night;
     owner.ChooseScheme(scheme%6+(dark?6:0));
    };
-   timer.Tick+=delegate{
-    double t=SelectionProgress(watch);
-    pos=from+((night?1:0)-from)*t;
-    if(t>=1)timer.Stop();
-    Invalidate();
-   };
-   Disposed+=delegate{timer.Dispose();};
   }
-  public void Slide(){
-   from=pos;watch.Restart();timer.Start();
+  public void Slide(double position){
+   pos=position;
    AccessibleDescription=night?"Тёмная тема":"Светлая тема";
   }
   static void Sun(Graphics g,Pen pen,int x,int y){
@@ -513,8 +563,8 @@ partial class Desk {
    using(var p=new Pen(onBrand,1.75f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round}){
     if(narrow){if(night)Moon(g,p,w/2,y);else Sun(g,p,w/2,y);}
     else{
-     p.Color=pos<.5?onBrand:muted;Sun(g,p,w/4,y);
-     p.Color=pos>=.5?onBrand:muted;Moon(g,p,3*w/4,y);
+     p.Color=IconColors.Blend(onBrand,muted,pos);Sun(g,p,w/4,y);
+     p.Color=IconColors.Blend(muted,onBrand,pos);Moon(g,p,3*w/4,y);
     }
    }
    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(1,1,Width-2,Height-2));
@@ -522,7 +572,7 @@ partial class Desk {
  }
  class Rail:Control{
   readonly ThemeSwitch theme;
-  public void AnimateTheme(){theme.Slide();}
+  public void AnimateTheme(double position){theme.Slide(position);}
   void PlaceTheme(){
    int w=Dip(Width)-5,span=w<185?42:Math.Min(158,w-36);
    theme.SetBounds(Px((w-span)/2),Height-Px(126),Px(span),Px(38));

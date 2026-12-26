@@ -20,7 +20,7 @@ partial class Desk {
  Desk(bool preview=false,Desk previous=null){
   Font=normal;Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-  Shell();
+  Shell();SetupThemeAnimation();
   HandleCreated+=delegate{ThemeTitle();};
   FormClosed+=delegate{StopScan();if(toast!=null&&!toast.IsDisposed)toast.Close();};
   if(ShowTab(Grant.Favorites)&&File.Exists(stars))fav.UnionWith(File.ReadAllLines(stars));

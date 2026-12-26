@@ -388,6 +388,40 @@ partial class Desk {
    Commit(new System.Collections.Generic.List<Server>{profile},0);
    using(var sample=new Desk(true)){
     var theme=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<ThemeSwitch>(sample.rail.Controls));
+    var day=Swatch();
+    sample.StartTheme(6,true);
+    var dark=sample.fadeTo;
+    sample.RenderThemeFrame(.5);
+    if(paper==day[0]||paper==dark[0]||sample.BackColor!=paper||theme.BackColor!=side||
+       sample.serverList.BackColor!=paper||sample.switchPosition!=.5)throw new Exception("Theme midpoint");
+    var middle=Swatch();
+    sample.StartTheme(0,true);
+    if(!System.Linq.Enumerable.SequenceEqual(middle,Swatch()))throw new Exception("Theme jump on reversal");
+    sample.RenderThemeFrame(.5);
+    if(sample.switchPosition!=.25||paper.R<=middle[0].R)throw new Exception("Reverse theme");
+    sample.FinishTheme();
+    if(sample.themeTimer.Enabled||!System.Linq.Enumerable.SequenceEqual(day,Swatch()))throw new Exception("Theme end");
+    sample.StartTheme(4,true);
+    sample.RenderThemeFrame(.35);
+    if(paper!=day[0]||brand==day[11]||brand==sample.fadeTo[11])throw new Exception("Palette interpolation");
+    var interrupted=brand;
+    sample.StartTheme(5,true);
+    if(interrupted!=brand)throw new Exception("Palette restart");
+    sample.FinishTheme();
+    sample.StartTheme(0,false);
+    sample.StartPosition=FormStartPosition.Manual;sample.Location=new System.Drawing.Point(-6000,-6000);
+    sample.ShowInTaskbar=false;sample.Opacity=0;sample.Show();Application.DoEvents();
+    sample.StartTheme(6,true);
+    var timeout=System.Diagnostics.Stopwatch.StartNew();
+    int frames=0;
+    sample.BackColorChanged+=delegate{frames++;};
+    while(sample.themeTimer.Enabled&&timeout.ElapsedMilliseconds<2500){
+     System.Threading.Thread.Sleep(5);Application.DoEvents();
+    }
+    if(frames<2||sample.themeTimer.Enabled||sample.BackColor!=dark[0]||theme.BackColor!=side)throw new Exception("Theme animation timer "+frames+" "+timeout.ElapsedMilliseconds+" "+sample.BackColor+" "+dark[0]+" "+theme.BackColor+" "+side+" "+sample.themeTimer.Enabled);
+    sample.Hide();sample.StartTheme(0,false);
+    Console.WriteLine("Live theme timer: "+frames+" frames in "+timeout.ElapsedMilliseconds+" ms");
+    Console.WriteLine("Theme interpolation, synchronized switch, rapid reversal and accent retargeting OK");
     for(int i=1;i<=12;i++){
      sample.ChooseScheme(i%12);
      if(current.Appearance!=i%12||scheme!=i%12||sample.BackColor!=paper||sample.serverList.BackColor!=paper||theme.BackColor!=side)
