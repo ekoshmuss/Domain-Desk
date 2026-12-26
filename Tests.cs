@@ -411,7 +411,7 @@ partial class Desk {
     sample.StartTheme(0,false);
     sample.StartPosition=FormStartPosition.Manual;sample.Location=new System.Drawing.Point(-6000,-6000);
     sample.ShowInTaskbar=false;sample.Opacity=0;sample.Show();Application.DoEvents();
-    sample.StartTheme(6,true);
+    sample.ChooseScheme(6);
     var timeout=System.Diagnostics.Stopwatch.StartNew();
     int frames=0;
     sample.BackColorChanged+=delegate{frames++;};
@@ -419,8 +419,16 @@ partial class Desk {
      System.Threading.Thread.Sleep(5);Application.DoEvents();
     }
     if(frames<2||sample.themeTimer.Enabled||sample.BackColor!=dark[0]||theme.BackColor!=side)throw new Exception("Theme animation timer "+frames+" "+timeout.ElapsedMilliseconds+" "+sample.BackColor+" "+dark[0]+" "+theme.BackColor+" "+side+" "+sample.themeTimer.Enabled);
-    sample.Hide();sample.StartTheme(0,false);
     Console.WriteLine("Live theme timer: "+frames+" frames in "+timeout.ElapsedMilliseconds+" ms");
+    sample.ChooseScheme(10);
+    if(!sample.themeTimer.Enabled||brand!=dark[11])throw new Exception("Palette transition skipped");
+    sample.RenderThemeFrame(.5);
+    if(brand==dark[11]||brand==sample.fadeTo[11])throw new Exception("Palette midpoint");
+    sample.FinishTheme();
+    sample.ChooseScheme(4);
+    if(!sample.themeTimer.Enabled||paper!=dark[0])throw new Exception("Light transition skipped");
+    sample.FinishTheme();
+    sample.Hide();sample.ChooseScheme(0);
     Console.WriteLine("Theme interpolation, synchronized switch, rapid reversal and accent retargeting OK");
     for(int i=1;i<=12;i++){
      sample.ChooseScheme(i%12);

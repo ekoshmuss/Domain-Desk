@@ -114,7 +114,7 @@ partial class Desk {
   var previous=current.Appearance;
   try{current.Appearance=(byte)value;Save(false);}
   catch(Exception ex){current.Appearance=previous;Failure("Оформление не сохранено",ex.Message);return;}
-  StartTheme(value,Visible&&IsHandleCreated&&SystemInformation.IsMenuAnimationEnabled);
+  StartTheme(value,Visible&&IsHandleCreated);
  }
  static readonly int[] zoomSteps={90,100,110,115,120,125,130,135,140,150,160,175,200};
  static string profileKey{get{return @"HKEY_CURRENT_USER\Software\DomainDesk"+(folder==Locations.Root?"":@"\Profiles\"+System.IO.Path.GetFileName(folder));}}
