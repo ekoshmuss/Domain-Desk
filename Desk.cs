@@ -15,7 +15,6 @@ partial class Desk : Form {
  static readonly string folder=Locations.Current(Locations.Root);
  static readonly string log=Path.Combine(folder,"events.tsv"), stars=Path.Combine(folder,"favorites.txt");
  static readonly string account=WindowsIdentity.GetCurrent().Name;
- static readonly Color blue=Color.FromArgb(111,96,184);
  static void Record(string action,string target=""){
   Directory.CreateDirectory(folder);
   File.AppendAllText(log,DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+"\t"+account+" / "+localName+"\t"+action+"\t"+target.Replace("\n"," ").Replace("\r"," ").Replace("\t"," ")+"\r\n");
@@ -24,7 +23,7 @@ partial class Desk : Form {
  static extern bool LogonUser(string user,string domain,string password,int type,int provider,out IntPtr token);
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
  static Button Btn(string title,int width,EventHandler click){
-  var b=new SoftButton{Text=title,Width=width,Height=36,FlatStyle=FlatStyle.Flat,BackColor=blue,ForeColor=Color.White,Cursor=Cursors.Hand};
+  var b=new SoftButton{Text=title,Width=width,Height=36,FlatStyle=FlatStyle.Flat,BackColor=brand,ForeColor=onBrand,Cursor=Cursors.Hand};
   b.FlatAppearance.BorderSize=0;b.Click+=click;return b;
  }
  [DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr window);
@@ -83,6 +82,7 @@ partial class Desk : Form {
    else ShowCommandNotice(null,NoticeKind.Error,"Ошибка DomainDesk",e.Exception.Message);
   };
   while(Login()){
+   SetScheme(current.Appearance);
    if(!ConfirmTerms())return;
    Desk previous=null;
    while(true){
@@ -96,6 +96,7 @@ partial class Desk : Form {
      previous=window;
     }
    }
+   SetScheme(0);
    Array.Clear(sessionKey,0,sessionKey.Length);current=null;accounts.Clear();servers.Clear();active=-1;
    domain=user=secret=localName=endpoint=controller=workstationDns="";silent=false;savedImage=null;
   }

@@ -73,7 +73,7 @@ partial class Desk {
  Form toast;
  void Health(bool? ok){
   online=ok;if(rail!=null)rail.Invalidate();
-  indicator.ForeColor=ok==true?Color.FromArgb(15,125,70):ok==false?Color.Firebrick:Color.SlateGray;
+  indicator.ForeColor=ok==true?success:ok==false?warning:muted;
   indicator.Text=ok==true?"Сервер доступен":ok==false?"Сервер недоступен":active<0?"Контроллер не выбран":"Проверка сервера…";
  }
  class Notice:Form {
@@ -93,7 +93,7 @@ partial class Desk {
    duration=error?10000:20000;
    AutoScaleMode=AutoScaleMode.None;Text="DomainDesk";FormBorderStyle=FormBorderStyle.None;
    StartPosition=FormStartPosition.Manual;TopMost=true;ShowInTaskbar=false;Font=normal;
-   BackColor=Color.White;DoubleBuffered=true;Cursor=Cursors.Hand;
+   BackColor=tile;DoubleBuffered=true;Cursor=Cursors.Hand;
    int width=Math.Min(Px(448),area.Width-28),height=Px(146);
    restingTop=area.Bottom-height-14;
    Bounds=new Rectangle(area.Right-width-14,restingTop,width,height);
@@ -104,7 +104,7 @@ partial class Desk {
    Click+=click;link.Click+=click;Controls.Add(link);
    var close=(SoftButton)Btn("",28,delegate{Close();});
    close.SetBounds(width-Px(38),Px(6),Px(28),Px(28));close.Glyph="\uE711";
-   close.AccessibleName="Закрыть";close.BackColor=lav;close.Surface=blue;Controls.Add(close);
+   close.AccessibleName="Закрыть";close.BackColor=lav;close.Surface=brand;Controls.Add(close);
    CancelButton=close;
    RoundWindow(this,17);
    animation.Tick+=delegate{Advance(elapsed.ElapsedMilliseconds);};
@@ -127,10 +127,10 @@ partial class Desk {
   public Rectangle RestingBounds{get{return new Rectangle(Left,restingTop,Width,Height);}}
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int w=Dip(Width);
-   Box(g,blue,0,0,w+1,41,0);g.DrawImage(logo,14,7,27,27);
-   Txt(g,"DomainDesk",strong,Color.White,50,0,w-105,41);
-   Box(g,error?Color.FromArgb(255,235,238):Color.FromArgb(223,249,246),16,57,42,42,14);
-   var deep=error?Color.FromArgb(189,51,71):Color.FromArgb(0,126,123);
+   Box(g,brand,0,0,w+1,41,0);g.DrawImage(logo,14,7,27,27);
+   Txt(g,"DomainDesk",strong,onBrand,50,0,w-105,41);
+   Box(g,Color.FromArgb(30,error?warning:success),16,57,42,42,14);
+   var deep=error?warning:success;
    using(var pen=new Pen(deep,2)){
     pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
     if(error){
@@ -141,7 +141,7 @@ partial class Desk {
     }
    }
    Txt(g,heading,titleFace,ink,72,48,w-88,30);
-   Txt(g,description,normal,Color.FromArgb(101,94,129),72,76,w-90,25);
+   Txt(g,description,normal,muted,72,76,w-90,25);
    int length=Math.Min(112,w-328);
    if(length>0){
     Box(g,pale,w-length-20,116,length,3,1);
@@ -160,7 +160,7 @@ partial class Desk {
    if(IsIconic(Handle))ShowWindow(Handle,9);
    Activate();
    using(var dialog=new Popup("Подробности ошибки","\uE7BA",500,335)){
-    var box=new RichTextBox{Left=22,Top=74,Width=456,Height=178,Font=normal,BackColor=Color.White,
+    var box=new RichTextBox{Left=22,Top=74,Width=456,Height=178,Font=normal,BackColor=tile,
      ForeColor=ink,ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,Text=title+"\r\n\r\n"+detail};
     dialog.Controls.Add(box);
     var done=Btn("Закрыть",150,delegate{dialog.Close();});done.SetBounds(328,273,150,39);

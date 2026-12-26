@@ -136,13 +136,13 @@ partial class Desk {
   f.Controls.Add(card);
   for(int i=0;i<2;i++){
    card.Controls.Add(new Label{Left=22+i*234,Top=11,Width=180,Height=23,Font=mini,Text=i==0?"Текущая версия":"Новая версия",ForeColor=blue});
-   card.Controls.Add(new Label{Left=22+i*234,Top=32,Width=170,Height=34,Font=big,Text=i==0?BuildInfo.Version:version,ForeColor=i==0?ink:Color.Teal});
+   card.Controls.Add(new Label{Left=22+i*234,Top=32,Width=170,Height=34,Font=big,Text=i==0?BuildInfo.Version:version,ForeColor=i==0?ink:success});
   }
   card.Controls.Add(new Label{Text="\uE72A",Font=symbol,AutoSize=true,Left=203,Top=25,ForeColor=lav});
   f.Caption("Что нового",25,199,438,32,strong,blue);
   var changes=new DialogCard{Left=24,Top=234,Width=438,Height=height-350};
   changes.Controls.Add(new RichTextBox{Name="ReleaseNotes",AccessibleName="Что нового",Left=14,Top=10,
-   Width=410,Height=changes.Height-20,Font=normal,ForeColor=ink,BackColor=Color.White,BorderStyle=BorderStyle.None,
+   Width=410,Height=changes.Height-20,Font=normal,ForeColor=ink,BackColor=tile,BorderStyle=BorderStyle.None,
    DetectUrls=false,ReadOnly=true,WordWrap=true,ScrollBars=RichTextBoxScrollBars.Vertical,Text=ChangeList(notes)});
   f.Controls.Add(changes);
   f.Caption("Подтвердите запрос администратора Windows. После установки DomainDesk запустится снова.",25,height-111,439,42,mini,ink);
@@ -183,7 +183,7 @@ partial class Desk {
    name.AutoEllipsis=true;
   }
   var body=new DialogCard{Left=22,Top=signIn?98:74,Width=w-44,Height=h-(signIn?212:150),Padding=new Padding(17,14,9,14)};
-  var reader=Agreement.Reader(normal,ink,blue);reader.Dock=DockStyle.Fill;
+  var reader=Agreement.Reader(normal,ink,blue);reader.BackColor=tile;reader.Dock=DockStyle.Fill;
   body.Controls.Add(reader);f.Controls.Add(body);
   if(signIn){
    var agree=new Tick{Text="Я принимаю условия пользовательского соглашения",BackColor=paper,TabIndex=1};
@@ -336,7 +336,7 @@ partial class Desk {
     bool found=query.Length==0;
     foreach(Control child in tile.Controls){
      bool hit=query.Length>0&&child.Text.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
-     if(child is Label)child.BackColor=hit?pale:Color.White;
+     if(child is Label)child.BackColor=hit?pale:Desk.tile;
      found|=hit;
     }
     tile.Visible=found;

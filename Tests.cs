@@ -196,7 +196,7 @@ partial class Desk {
   using(var frame=new System.Drawing.Bitmap(menu.Width,menu.Height)){
    menu.DrawToBitmap(frame,menu.ClientRectangle);
    for(int y=Px(88);y<Px(500);y++)
-    if(frame.GetPixel(menu.Width-Px(18),y).R>245)return y;
+    if(frame.GetPixel(menu.Width-Px(18),y).ToArgb()==brand.ToArgb())return y;
   }
   throw new Exception("Missing menu selection");
  }
@@ -342,9 +342,26 @@ partial class Desk {
    AcceptCurrentTerms(unexpected);
    var profile=new Server{Title="Branch",Domain="example.test",Address="dc.example.test",Login="test",Password="test",Dns=""};
    Commit(new System.Collections.Generic.List<Server>{profile},0);
+   using(var sample=new Desk(true)){
+    var theme=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<ThemeSwitch>(sample.rail.Controls));
+    for(int i=1;i<=12;i++){
+     sample.ChooseScheme(i%12);
+     if(current.Appearance!=i%12||scheme!=i%12||sample.BackColor!=paper||sample.serverList.BackColor!=paper||theme.BackColor!=side)
+      throw new Exception("Theme switch "+i);
+     using(var dialog=new Popup("Test","",500,300)){
+      if(dialog.BackColor!=paper||dialog.ForeColor!=ink)throw new Exception("Dialog theme");
+     }
+    }
+    sample.ChooseScheme(10);
+   }
+   Unlock(File.ReadAllBytes(config),"owner","test-owner");
+   if(current.Appearance!=10)throw new Exception("Theme not saved");
+   SetScheme(0);
    TestRefresh();
    ChangeAccounts(null,NewOperator("reader","test-reader",Grant.Home));
    Unlock(File.ReadAllBytes(config),"reader","test-reader");
+   if(current.Appearance!=0)throw new Exception("Shared appearance");
+   current.Appearance=3;
    if(AcceptCurrentTerms(()=>false))throw new Exception("Consent shared between users");
    AcceptCurrentTerms(()=>true);
    RememberLogin("test-reader");
@@ -357,12 +374,16 @@ partial class Desk {
    ResetPassword("reader",code,"test-renew");
    Unlock(File.ReadAllBytes(config),"reader","test-renew");AcceptCurrentTerms(unexpected);
    Unlock(File.ReadAllBytes(config),"owner","test-owner");AcceptCurrentTerms(unexpected);
+   if(current.Appearance!=10||accounts[1].Appearance!=3)throw new Exception("Appearance lost on password reset");
    ChangeAccounts(accounts[1],NewOperator("reader","new-password",Grant.DirectoryTab));
    Unlock(File.ReadAllBytes(config),"reader","new-password");AcceptCurrentTerms(unexpected);
+   if(current.Appearance!=3)throw new Exception("Appearance lost on account edit");
+   Console.WriteLine("Twelve theme combinations, per-account persistence, password reset and dialogs OK");
    Unlock(File.ReadAllBytes(config),"owner","test-owner");
    ChangeAccounts(accounts[1],null);
    ChangeAccounts(null,NewOperator("reader","test-again",Grant.Home));
    Unlock(File.ReadAllBytes(config),"reader","test-again");
+   if(current.Appearance!=0)throw new Exception("Deleted appearance reused");
    if(AcceptCurrentTerms(()=>false))throw new Exception("Deleted account consent reused");
    File.AppendAllText(config,"changed");
    try{AcceptCurrentTerms(()=>true);throw new Exception("Stale save succeeded");}catch(IOException){}
@@ -472,16 +493,16 @@ partial class Desk {
       sample.serverList.Dock=DockStyle.None;
       sample.serverList.Size=new System.Drawing.Size(Px(1420),Px(1020));
       var last=System.Linq.Enumerable.Single(System.Linq.Enumerable.OfType<ProfileListCard>(sample.serverList.Controls));
-      if(last.Left<=zoom.Right||last.Top!=Px(266))throw new Exception("Two rows "+percent);
+      if(last.Left<=zoom.Right||last.Top!=Px(410))throw new Exception("Two rows "+percent);
       if(percent==90&&Environment.GetEnvironmentVariable("DD_PREVIEW_SETTINGS")=="1"){
-       using(var settingsPreview=new System.Drawing.Bitmap(Px(1390),Px(635))){
+       using(var settingsPreview=new System.Drawing.Bitmap(Px(1390),Px(780))){
         using(var g=System.Drawing.Graphics.FromImage(settingsPreview))g.Clear(paper);
         foreach(Control part in sample.serverList.Controls)if(part.Visible)part.DrawToBitmap(settingsPreview,part.Bounds);
         settingsPreview.Save("preview-settings.png");
        }
       }
       sample.serverList.Width=Px(800);
-      if(last.Left!=zoom.Left||last.Top!=Px(614))throw new Exception("Single column "+percent);
+      if(last.Left!=zoom.Left||last.Top!=Px(758))throw new Exception("Single column "+percent);
       var cards=System.Linq.Enumerable.ToArray(System.Linq.Enumerable.OfType<NetworkCard>(sample.serverList.Controls));
       if(cards.Length!=2||cards[0].Bounds.IntersectsWith(cards[1].Bounds))throw new Exception("Network cards "+percent);
       foreach(var card in cards){

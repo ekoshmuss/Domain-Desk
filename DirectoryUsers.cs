@@ -60,12 +60,12 @@ partial class Desk {
    var save=Btn(reset?"Изменить пароль":"Сохранить",252,delegate{
     if(!reset){First.Text=First.Text.Trim();Second.Text=Second.Text.Trim();}
     string error=ValidateDirectoryInput(reset,First.Text,Second.Text);
-    if(error!=""){hint.Text=error;hint.ForeColor=Color.Firebrick;return;}
+    if(error!=""){hint.Text=error;hint.ForeColor=warning;return;}
     DialogResult=DialogResult.OK;
    });
    save.SetBounds(188,292,252,40);save.TabIndex=2;AcceptButton=save;
    var close=(SoftButton)Btn("×",32,delegate{DialogResult=DialogResult.Cancel;});
-   close.SetBounds(424,11,32,32);close.BackColor=lav;close.Surface=blue;close.Glyph="\uE711";close.AccessibleName="Закрыть";close.TabIndex=4;
+   close.SetBounds(424,11,32,32);close.BackColor=lav;close.Surface=brand;close.Glyph="\uE711";close.AccessibleName="Закрыть";close.TabIndex=4;
    Controls.AddRange(new Control[]{a,b,hint,save,cancel,close});LayoutScale(this);
    using(var path=new GraphicsPath()){
     int d=Px(32);
@@ -75,8 +75,8 @@ partial class Desk {
    Shown+=delegate{First.Focus();};
   }
   protected override void OnPaint(PaintEventArgs e){
-   var g=Canvas(e.Graphics);Box(g,blue,0,0,468,54,0);
-   Txt(g,Text.ToUpperInvariant(),strong,Color.White,28,0,392,54);
+   var g=Canvas(e.Graphics);Box(g,brand,0,0,468,54,0);
+   Txt(g,Text.ToUpperInvariant(),strong,onBrand,28,0,392,54);
    Txt(g,target,strong,blue,28,55,412,34);
    Txt(g,password?"Новый пароль":"Отображаемое имя",normal,ink,28,90,412,26);
    Txt(g,password?"Повторите пароль":"Логин (sAMAccountName)",normal,ink,28,165,412,26);

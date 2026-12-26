@@ -25,13 +25,13 @@ partial class Desk {
    body.Height=Math.Max(44,Dip(body.GetPreferredSize(new Size(Px(492),0)).Height)+12);
    ClientSize=new Size(540,body.Bottom+82);Controls.Add(body);
    var close=Btn("×",32,delegate{DialogResult=DialogResult.Cancel;});
-   close.SetBounds(496,11,32,32);close.BackColor=lav;((SoftButton)close).Surface=blue;((SoftButton)close).Glyph="\uE711";close.AccessibleName="Закрыть";Controls.Add(close);
+   close.SetBounds(496,11,32,32);close.BackColor=lav;((SoftButton)close).Surface=brand;((SoftButton)close).Glyph="\uE711";close.AccessibleName="Закрыть";Controls.Add(close);
    var cancel=Btn(ask?"Отмена":"Понятно",160,delegate{DialogResult=DialogResult.Cancel;});
-   cancel.SetBounds(ask?74:190,Height-61,160,39);cancel.BackColor=ask?lav:blue;
+   cancel.SetBounds(ask?74:190,Height-61,160,39);cancel.BackColor=ask?lav:brand;
    Controls.Add(cancel);CancelButton=cancel;ActiveControl=cancel;
    if(ask){
     var yes=Btn(action,218,delegate{DialogResult=DialogResult.Yes;});
-    yes.SetBounds(248,Height-61,218,39);yes.BackColor=type==NoticeKind.Force?coral:blue;
+    yes.SetBounds(248,Height-61,218,39);yes.BackColor=type==NoticeKind.Force?coral:brand;
     Controls.Add(yes);
    }else AcceptButton=cancel;
    LayoutScale(this);
@@ -44,9 +44,9 @@ partial class Desk {
   protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);var g=Canvas(e.Graphics);int Width=Dip(this.Width);
-   Box(g,blue,0,0,Width,54,0);
-   Txt(g,"\uE7F4",symbol,Color.White,20,0,32,54,true);
-   Txt(g,kind==NoticeKind.Confirm||kind==NoticeKind.Force?"ПОДТВЕРЖДЕНИЕ":"РЕЗУЛЬТАТ",strong,Color.White,61,0,410,54);
+   Box(g,brand,0,0,Width,54,0);
+   Txt(g,"\uE7F4",symbol,onBrand,20,0,32,54,true);
+   Txt(g,kind==NoticeKind.Confirm||kind==NoticeKind.Force?"ПОДТВЕРЖДЕНИЕ":"РЕЗУЛЬТАТ",strong,onBrand,61,0,410,54);
    bool success=kind==NoticeKind.Success;
    Color accent=success?Color.FromArgb(44,180,109):kind==NoticeKind.Info?aqua:kind==NoticeKind.Confirm?lav:coral;
    Box(g,accent,244,72,52,52,26);
@@ -77,9 +77,9 @@ partial class Desk {
     int k=j;
     var b=Btn(names[j],237,delegate{Choice=k;Close();});
     b.SetBounds(24+(j%2)*251,122+j/2*60,237,47);
-    b.BackColor=cmd?new[]{coral,lav,blue,aqua}[j]:j==0?aqua:blue;
+    b.BackColor=cmd?new[]{coral,lav,brand,aqua}[j]:j==0?aqua:brand;
     if(directory){
-     b.BackColor=j==0?blue:j==1?aqua:j==3?Color.SeaGreen:disabled.Value?blue:Color.FromArgb(193,57,68);
+     b.BackColor=j==0?brand:j==1?aqua:j==3?Color.SeaGreen:disabled.Value?brand:Color.FromArgb(193,57,68);
     }
     b.Enabled=directory?Can(Grant.Admin|Grant.DirectoryTab)&&(j!=3||!disabled.Value):cmd?Can(Grant.Execute):j==0?ViewAvailable:Can(Grant.Control);
     Items[j]=b;Controls.Add(b);
@@ -88,7 +88,7 @@ partial class Desk {
     var edit=Btn("MAC-адрес",124,delegate{Choice=4;Close();});
     edit.SetBounds(387,243,125,33);edit.BackColor=lav;Controls.Add(edit);
    }
-   var close=Btn("×",31,delegate{Close();});close.SetBounds(492,12,32,32);close.AccessibleName="Закрыть";close.BackColor=lav;((SoftButton)close).Surface=blue;((SoftButton)close).Glyph="\uE711";Controls.Add(close);
+   var close=Btn("×",31,delegate{Close();});close.SetBounds(492,12,32,32);close.AccessibleName="Закрыть";close.BackColor=lav;((SoftButton)close).Surface=brand;((SoftButton)close).Glyph="\uE711";Controls.Add(close);
    KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)Close();};
    Deactivate+=delegate{if(Visible&&!Disposing&&Choice<0)BeginInvoke(new Action(Close));};
    LayoutScale(this);
@@ -98,9 +98,9 @@ partial class Desk {
   }
   protected override CreateParams CreateParams{get{var cp=base.CreateParams;cp.ClassStyle|=0x20000;return cp;}}
   protected override void OnPaint(PaintEventArgs e){
-   base.OnPaint(e);var g=Canvas(e.Graphics);int Width=Dip(this.Width);Box(g,blue,0,0,Width,56,0);
-   Txt(g,directory?"\uE77B":"\uE7F4",symbol,Color.White,20,0,32,56,true);
-   Txt(g,directory?"ПОЛЬЗОВАТЕЛИ AD":commands?"КОМАНДЫ":"ПОДКЛЮЧЕНИЕ",strong,Color.White,61,0,405,56);
+   base.OnPaint(e);var g=Canvas(e.Graphics);int Width=Dip(this.Width);Box(g,brand,0,0,Width,56,0);
+   Txt(g,directory?"\uE77B":"\uE7F4",symbol,onBrand,20,0,32,56,true);
+   Txt(g,directory?"ПОЛЬЗОВАТЕЛИ AD":commands?"КОМАНДЫ":"ПОДКЛЮЧЕНИЕ",strong,onBrand,61,0,405,56);
    Txt(g,host,big,ink,22,60,Width-44,53,true);
    if(commands&&Can(Grant.Execute)){
     string mac=KnownMac(host);
@@ -278,7 +278,7 @@ partial class Desk {
  }
  Popup NetworkDialog(string host,List<Nic> adapters){
    var f=new Popup("Сменить IP-адрес • "+host,"\uE701",560,500);
-   var drop=Btn("",510,delegate{});drop.SetBounds(25,98,510,38);drop.BackColor=blue;
+   var drop=Btn("",510,delegate{});drop.SetBounds(25,98,510,38);drop.BackColor=brand;
    f.Caption("Сетевой адаптер",26,67,510,26,strong,ink);
    var dhcp=new Tick{Text="Получать IPv4 автоматически по DHCP",Width=510,Height=26,Left=25,Top=149};
    f.Controls.AddRange(new Control[]{drop,dhcp});
@@ -308,7 +308,7 @@ partial class Desk {
     try{
      hint.Text=ValidateIP(readFields())+"\r\nСмена IP не переключает VLAN. Проверьте маршрут и доступность адреса.";
      hint.ForeColor=ink;
-    }catch(ArgumentException ex){hint.Text=ex.Message;hint.ForeColor=Color.Firebrick;}
+    }catch(ArgumentException ex){hint.Text=ex.Message;hint.ForeColor=warning;}
    };
    foreach(var field in fields)field.TextChanged+=preview;
    dhcp.CheckedChanged+=preview;preview(null,EventArgs.Empty);
@@ -338,7 +338,7 @@ partial class Desk {
     status.Text="Автоматическое определение MAC • "+host;
     f.DialogResult=DialogResult.Cancel;
    });
-   automatic.Location=new Point(24,272);automatic.BackColor=blue;
+   automatic.Location=new Point(24,272);automatic.BackColor=brand;
    automatic.Enabled=manual;
    f.Caption("MAC сохранится для пробуждения этого ПК. Нужны поддержка Wake-on-LAN и доступ к той же локальной сети.",26,148,439,65,normal,ink);
    f.Controls.AddRange(new Control[]{go,remember,automatic});

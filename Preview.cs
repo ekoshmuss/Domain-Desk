@@ -4,6 +4,7 @@ using System.Drawing;
 partial class Desk{
  [STAThread]public static void Preview(){
   Application.EnableVisualStyles();
+  int palettePreview;if(int.TryParse(Environment.GetEnvironmentVariable("DD_SCHEME"),out palettePreview))SetScheme(palettePreview);
   localName="Алексей";domain="corp.local";controller="dc01.corp.local";user=@"CORP\support";workstationDns="";silent=false;
   active=0;servers.Add(Server.Current());servers[0].Title="Центральный офис";
   foreach(string name in new[]{"Северный филиал","Склад","Резервный сервер","Южный филиал"})servers.Add(new Server{Title=name,Domain=domain,Address="dc0"+(servers.Count+1)+".corp.local",Login=user});
@@ -74,7 +75,7 @@ partial class Desk{
       f.tiles[server].Display(data);k++;
      }
      f.Summary();
-    }f.PerformLayout();Application.DoEvents();
+    }f.PerformLayout();Application.DoEvents();System.Threading.Thread.Sleep(205);Application.DoEvents();
     using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){
      using(var all=new Bitmap(f.Width,f.Height)){
       f.DrawToBitmap(all,new Rectangle(0,0,f.Width,f.Height));

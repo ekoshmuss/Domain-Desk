@@ -54,18 +54,18 @@ partial class Desk{
    if(j==2&&room<90)label="IP";
    int width=Math.Min(room-21,Dip(TextRenderer.MeasureText(label,face,Size.Empty,TextFormatFlags.NoPadding).Width)+2);
    int arrow=x+width+9;
-   var accent=Color.FromArgb(137,255,237);
-   if(active)Box(g,Color.FromArgb(81,65,155),x-5,7,width+23,32,10);
-   Txt(g,label,face,Color.White,x,0,width,Header);
+   var accent=onBrand;
+   if(active)Box(g,Color.FromArgb(26,onBrand),x-5,7,width+23,32,10);
+   Txt(g,label,face,onBrand,x,0,width,Header);
    if(active)Triangle(g,arrow,23,SortDirection>0,accent);
    else{
-    Triangle(g,arrow,18,true,pale);
-    Triangle(g,arrow,28,false,pale);
+    Triangle(g,arrow,18,true,onBrand);
+    Triangle(g,arrow,28,false,onBrand);
    }
    if(j==3){
     int cx=x+col-12;
     if(NetworkFilter!="")Box(g,accent,cx-10,12,20,22,6);
-    Txt(g,"\uE71C",rowIcon,NetworkFilter==""?Color.White:ink,cx-10,0,20,Header,true);
+    Txt(g,"\uE71C",rowIcon,NetworkFilter==""?onBrand:brand,cx-10,0,20,Header,true);
    }
   }
   public void SetNetwork(string filter){NetworkFilter=filter;HeaderChanged();}
@@ -209,16 +209,16 @@ partial class Desk{
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);int w=Width-4,h=Height-5;
    if(w<200||h<110)return;
    Shadow(g,0,0,w,h,18);
-   Box(g,Color.White,0,0,w,h,18);
-   Box(g,blue,0,0,w,Header,17);Box(g,blue,0,20,w,Header-20,0);
+   Box(g,tile,0,0,w,h,18);
+   Box(g,brand,0,0,w,Header,17);Box(g,brand,0,20,w,Header-20,0);
    int left=Devices?41:18,room=ActionLeft-left;
    int x=left;
-   if(Devices)Txt(g,"\uE7F4",rowIcon,Color.White,12,0,23,Header,true);
+   if(Devices)Txt(g,"\uE7F4",rowIcon,onBrand,12,0,23,Header,true);
    for(int j=0;j<Titles.Length;j++){
     int col=ColumnWidth(room,j);
     string label=Titles[j].ToUpperInvariant();
     if(HeaderChanged!=null)SortHeader(g,j,label,x,col);
-    else Txt(g,label,strong,Color.White,x,0,col-3,Header);
+    else Txt(g,label,strong,onBrand,x,0,col-3,Header);
     x+=col;
    }
    for(int r=Start;r<End;r++){
@@ -227,29 +227,29 @@ partial class Desk{
     var entry=Items[r];
     var state=DirectoryUsers?UserState(entry.Tag as string[]):DirectoryState.Active;
     bool disabled=state==DirectoryState.Disabled,locked=state==DirectoryState.Locked;
-    if(locked&&!on)Box(g,r==hover?Color.FromArgb(255,229,174):Color.FromArgb(255,245,219),0,y,w,RowHeight,0);
-    else if(disabled&&!on)Box(g,r==hover?Color.FromArgb(248,218,223):Color.FromArgb(255,237,239),0,y,w,RowHeight,0);
-    else if(on||r==hover||r%2==1)Box(g,on?Color.FromArgb(108,92,181):r==hover?pale:Color.FromArgb(248,247,254),0,y,w,RowHeight,0);
-    Color text=on?Color.White:locked?Color.FromArgb(117,67,6):disabled?Color.FromArgb(124,53,68):ink;
+    if(locked&&!on)Box(g,IconColors.Blend(tile,amber,r==hover?.33:.16),0,y,w,RowHeight,0);
+    else if(disabled&&!on)Box(g,IconColors.Blend(tile,coral,r==hover?.33:.16),0,y,w,RowHeight,0);
+    else if(on||r==hover||r%2==1)Box(g,on?brand:r==hover?pale:IconColors.Blend(tile,paper,.58),0,y,w,RowHeight,0);
+    Color text=on?onBrand:locked?(night?amber:Shade(0x754306)):disabled?warning:ink;
     x=left;
     if(disabled)Box(g,Color.FromArgb(196,63,80),0,y,4,RowHeight,0);
     if(locked)Box(g,Color.FromArgb(237,155,26),0,y,4,RowHeight,0);
-    if(Devices)Txt(g,on?"\uE73D":"\uE739",rowIcon,on?Color.White:lav,12,y,23,RowHeight,true);
+    if(Devices)Txt(g,on?"\uE73D":"\uE739",rowIcon,on?onBrand:muted,12,y,23,RowHeight,true);
     for(int j=0;j<Titles.Length;j++){
      int col=ColumnWidth(room,j);
      string value=entry.SubItems[j].Text;
      if(state!=DirectoryState.Active&&j==0){
       string label=locked?"Заблокирован":disabled?"Отключён":"Нет данных";
       int size=Dip(TextRenderer.MeasureText(label,badge,Size.Empty,TextFormatFlags.NoPadding).Width)+18;
-      Box(g,locked?Color.FromArgb(157,83,4):disabled?Color.FromArgb(175,44,66):Color.FromArgb(99,90,142),x,y+(RowHeight-23)/2,size,23,11);
+      Box(g,locked?Color.FromArgb(157,83,4):disabled?Color.FromArgb(175,44,66):lav,x,y+(RowHeight-23)/2,size,23,11);
       Txt(g,label,badge,Color.White,x,y,size,RowHeight,true);
       Txt(g,value,rowName,text,x+size+8,y,col-size-14,RowHeight);
      }else if((Devices&&(j==3||j==4))||(Accounts&&j>=2)){
       Color chip=Devices&&j==4&&Object.Equals(entry.SubItems[j].Tag,true)?Color.FromArgb(26,126,76):
        value=="В сети"||value=="Да"?Color.FromArgb(0,121,121):
        value=="Не в сети"||value=="Нет DNS"?Color.FromArgb(192,53,61):
-       value=="Неизвестно"||value=="…"||value=="—"?Color.FromArgb(99,90,142):
-       value=="Вход не выполнен"?blue:Color.FromArgb(168,78,9);
+       value=="Неизвестно"||value=="…"||value=="—"?lav:
+       value=="Вход не выполнен"?lav:Color.FromArgb(168,78,9);
       int cw=Math.Min(col-5,Math.Max(36,Dip(TextRenderer.MeasureText(value,badge,Size.Empty,TextFormatFlags.NoPadding).Width)+16));
       Box(g,chip,x,y+(RowHeight-23)/2,cw,23,11);Txt(g,value,badge,Color.White,x+4,y,cw-8,RowHeight,true);
      }else{
@@ -260,7 +260,7 @@ partial class Desk{
     for(int j=0;j<Icons.Length;j++){
      int size=Slot==29?24:26,cx=ActionLeft+j*Slot,cy=y+(RowHeight-size)/2;
      bool allowed=Allowed(r,j);
-     var color=allowed?(j==0?Color.FromArgb(41,161,95):j==1&&Devices?Color.FromArgb(0,153,154):Color.FromArgb(229,82,83)):Color.FromArgb(207,202,230);
+     var color=allowed?(j==0?mint:j==1&&Devices?aqua:coral):pale;
 
      string icon=Devices&&j==2&&Starred!=null&&!Starred(entry.SubItems[1].Text)?"\uE734":Icons[j];
      DrawAction(g,icon,cx,cy,size,new IconColors(color,allowed?fade[r*Icons.Length+j]:0));
@@ -277,7 +277,7 @@ partial class Desk{
   }
  }
  class FindBox:Panel{
-  public readonly TextBox Input=new TextBox{BorderStyle=BorderStyle.None,Font=normal,ForeColor=ink,AccessibleName="Поиск"};
+  public readonly TextBox Input=new TextBox{BackColor=tile,BorderStyle=BorderStyle.None,Font=normal,ForeColor=ink,AccessibleName="Поиск"};
   public bool Expanded{get;private set;}
   readonly SoftButton toggle;
   public FindBox(){
@@ -292,7 +292,7 @@ partial class Desk{
    Click+=delegate{if(Expanded)Input.Focus();};
   }
   public void ShowInput(bool show){
-   Expanded=show;toggle.BackColor=show?blue:lav;
+   Expanded=show;toggle.BackColor=show?brand:lav;
    Width=Px(show?238:36);Input.Visible=show;
    if(show){Input.Focus();Input.SelectAll();}else Input.Clear();
    Invalidate();
@@ -306,7 +306,7 @@ partial class Desk{
    if(!Expanded)return;
    var g=Canvas(e.Graphics);
    Box(g,lav,40,0,Dip(Width)-40,36,12);
-   Box(g,Color.White,41,1,Dip(Width)-42,34,11);
+   Box(g,tile,41,1,Dip(Width)-42,34,11);
   }
  }
  class FilterBar:Panel{
@@ -382,7 +382,7 @@ partial class Desk{
    if(Inline){
     Box(g,lav,start,y-17,seg,34,16);
     int left,right;Indicator(out left,out right);
-    Box(g,Color.White,left+4,y-13,right-left-8,26,12);
+    Box(g,tile,left+4,y-13,right-left-8,26,12);
     for(int i=0;i<Choices.Length;i++){
      int x=Edge(i),w=Edge(i+1)-x;
      string caption=w<91&&Choices[i]=="Контроллеры"?"КД":Choices[i];
@@ -396,8 +396,8 @@ partial class Desk{
      }
     }
    }else if(Choices.Length>0){
-    Box(g,Mode==0?lav:blue,Width-37,y-17,34,34,16);
-    Txt(g,"\uE71C",smallIcon,Color.White,Width-37,y-17,34,34,true);
+    Box(g,Mode==0?lav:brand,Width-37,y-17,34,34,16);
+    Txt(g,"\uE71C",smallIcon,Mode==0?Color.White:onBrand,Width-37,y-17,34,34,true);
    }
   }
   protected override void OnMouseDown(MouseEventArgs e){

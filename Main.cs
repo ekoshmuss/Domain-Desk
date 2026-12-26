@@ -21,6 +21,7 @@ partial class Desk {
   Font=normal;Text="DomainDesk "+BuildInfo.Version;StartPosition=FormStartPosition.CenterScreen;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(Px(1320),Px(780));MinimumSize=new Size(Math.Min(Px(956),Screen.PrimaryScreen.WorkingArea.Width),Math.Min(Px(600),Screen.PrimaryScreen.WorkingArea.Height));
   Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
   Shell();
+  HandleCreated+=delegate{ThemeTitle();};
   FormClosed+=delegate{StopScan();if(toast!=null&&!toast.IsDisposed)toast.Close();};
   if(ShowTab(Grant.Favorites)&&File.Exists(stars))fav.UnionWith(File.ReadAllLines(stars));
   if(ShowTab(Grant.Monitor))OpenDashboard(preview);
@@ -152,7 +153,7 @@ partial class Desk {
    }
    syncButtons.Add(delegate{list.Invalidate();});
    if(index==0||(!ShowTab(Grant.Home)&&selector==null)){
-    selector=Btn("Контроллер ▾",155,Choose);selector.BackColor=blue;bar.Picker=selector;bar.Controls.Add(selector);
+    selector=Btn("Контроллер ▾",155,Choose);selector.BackColor=brand;bar.Picker=selector;bar.Controls.Add(selector);
    }
   }
   page.Controls.Add(list);page.Controls.Add(bar);tabs.Add(page);bar.Fit();
@@ -221,13 +222,13 @@ partial class Desk {
     var options=sessions.ToArray();
     int index=SelectSession(options.Length,delegate{
      using(var f=new Popup("Выбор сеанса • "+label,"\uE7F4",476,341)){
-      var choices=new ListBox{Left=24,Top=74,Width=428,Height=149,IntegralHeight=false,BorderStyle=BorderStyle.None,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=Px(36)};
+      var choices=new ListBox{BackColor=tile,ForeColor=ink,Left=24,Top=74,Width=428,Height=149,IntegralHeight=false,BorderStyle=BorderStyle.None,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=Px(36)};
       choices.DrawItem+=(sender,draw)=>{
        if(draw.Index<0)return;
        bool on=(draw.State&DrawItemState.Selected)!=0;
        var saveGraphics=draw.Graphics.Save();var g=Canvas(draw.Graphics);var b=draw.Bounds;
-       Box(g,on?blue:Color.White,0,Dip(b.Y),Dip(b.Width),Dip(b.Height),10);
-       Txt(g,choices.Items[draw.Index].ToString(),strong,on?Color.White:ink,13,Dip(b.Y),Dip(b.Width)-26,Dip(b.Height));
+       Box(g,on?brand:tile,0,Dip(b.Y),Dip(b.Width),Dip(b.Height),10);
+       Txt(g,choices.Items[draw.Index].ToString(),strong,on?onBrand:ink,13,Dip(b.Y),Dip(b.Width)-26,Dip(b.Height));
        g.Restore(saveGraphics);
       };
       foreach(var pair in options)choices.Items.Add(pair.Key+"   /   "+pair.Value);

@@ -27,9 +27,21 @@ partial class Desk {
   serverList.SuspendLayout();
   while(serverList.Controls.Count>0)serverList.Controls[0].Dispose();
   serverList.Controls.Add(new Label{Text="НАСТРОЙКИ",Font=big,ForeColor=blue,Left=0,Top=26,AutoSize=true});
+  var colors=new DialogCard{Left=4,Top=92,Width=680,Height=128,AccessibleName="Цветовая гамма"};
+  colors.Controls.Add(new Label{Text="\uE790",Font=symbol,ForeColor=blue,Left=25,Top=15,Width=32,Height=32,TextAlign=ContentAlignment.MiddleCenter});
+  colors.Controls.Add(new Label{Text="Цветовая гамма",Font=big,ForeColor=ink,Left=66,Top=15,AutoSize=true});
+  var selection=new Label{Text=paletteLabels[scheme%6],Font=normal,ForeColor=muted,Left=365,Top=15,Width=285,Height=32,TextAlign=ContentAlignment.MiddleRight};
+  colors.Controls.Add(selection);
+  for(int j=0;j<6;j++){
+   int index=j;
+   var swatch=new PaletteChoice(index);
+   swatch.Click+=delegate{ChooseScheme((night?6:0)+index);selection.Text=paletteLabels[scheme%6];};
+   colors.Controls.Add(swatch);
+  }
+  serverList.Controls.Add(colors);
   AddZoomCard();
-  AddNetworkCard(266,"\uE968","Маршрутизация","Маршрут через шлюз к одному компьютеру или подсети на 30 минут.","Настроить маршрут",blue,RouteDialog);
-  AddNetworkCard(440,"\uE774","Временный IP-адрес","Второй IPv4 на этом компьютере на 15, 30 или 60 минут без смены шлюза.","Настроить IP-адрес",aqua,TemporaryIpDialog);
+  AddNetworkCard(266,"\uE968","Маршрутизация","Маршрут через шлюз к одному компьютеру или подсети на 30 минут.","Настроить маршрут",brand,RouteDialog);
+  AddNetworkCard(440,"\uE774","Временный IP-адрес","Второй IPv4 на этом компьютере на 15, 30 или 60 минут без смены шлюза.","Настроить IP-адрес",brand,TemporaryIpDialog);
   var group=new ProfileListCard(servers.Count);
   serverList.Controls.Add(group);
   if(EditSettings){
@@ -66,8 +78,11 @@ partial class Desk {
    try{
    int columns=serverList.ClientSize.Width>=Px(1384)?2:1;
    var offset=serverList.AutoScrollPosition;
-   Func<int,Point> slot=i=>new Point(offset.X+Px(4+696*(i%columns)),offset.Y+Px(92+174*(i/columns)));
    string query=find.Input.Text.Trim();
+   bool paletteVisible=colors.AccessibleName.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
+   colors.Visible=paletteVisible;
+   colors.Width=Px(columns==2?1376:680);
+   Func<int,Point> slot=i=>new Point(offset.X+Px(4+696*(i%columns)),offset.Y+Px((paletteVisible?236:92)+174*(i/columns)));
    int position=0,n=0;
    foreach(var card in cards){
     bool show=card.AccessibleName.IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0;
@@ -80,7 +95,7 @@ partial class Desk {
     bool match=all||ServerMatches(servers[i],query);
     lines[i].Visible=match;if(match)lines[i].Top=Px(67+54*n++);
    }
-   group.Visible=all||n>0||position==0;
+   group.Visible=all||n>0||position==0&&!paletteVisible;
    group.Height=Px(ProfileListCard.CardHeight(n));
    empty.Text=query.Length==0?"Серверы ещё не добавлены":"Серверы не найдены";
    empty.Visible=n==0;
@@ -91,6 +106,23 @@ partial class Desk {
   group.Disposed+=delegate{serverList.ClientSizeChanged-=arrange;};
   arrange(null,EventArgs.Empty);
   serverList.ResumeLayout();
+ }
+ class PaletteChoice:Button{
+  readonly int index;
+  public PaletteChoice(int i){
+   index=i;AccessibleName=paletteLabels[i];DoubleBuffered=true;FlatStyle=FlatStyle.Flat;
+   SetBounds(25+i*105,56,102,54);Cursor=Cursors.Default;BackColor=tile;
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);g.Clear(tile);
+   bool selected=index==scheme%6;
+   var color=Shade(palette[index]);
+   if(selected||Focused&&ShowFocusCues){
+    Box(g,selected?ink:muted,1,1,100,52,14);Box(g,tile,3,3,96,48,12);
+   }
+   Box(g,color,6,6,90,42,10);
+   if(selected)Txt(g,"\uE73E",symbol,Contrast(color),6,6,90,42,true);
+  }
  }
  class SettingsCard:DialogCard{
   public SettingsCard(int top,string glyph,string title,string hint){
@@ -125,7 +157,7 @@ partial class Desk {
   var card=new ZoomCard();
   int selected=zoomPercent;
   var pick=Btn(ZoomCaption(selected)+"  ▾",163,delegate{});
-  pick.AccessibleName="Масштаб интерфейса";pick.BackColor=blue;
+  pick.AccessibleName="Масштаб интерфейса";pick.BackColor=brand;
   var apply=Btn("Применить",131,delegate{
    if(selected==zoomPercent||!tabs.Enabled)return;
    try{
@@ -155,9 +187,9 @@ partial class Desk {
  }
  class ServerLine:Panel{
   string title;
-  public ServerLine(string name){title=name;AccessibleName=name;DoubleBuffered=true;ResizeRedraw=true;BackColor=Color.White;}
+  public ServerLine(string name){title=name;AccessibleName=name;DoubleBuffered=true;ResizeRedraw=true;BackColor=tile;}
   protected override void OnPaint(PaintEventArgs e){
-   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(Color.White);
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(tile);
    Box(g,pale,0,0,Width,1,0);
    Txt(g,title,strong,ink,0,0,Width-100,Height);
   }
@@ -207,16 +239,16 @@ partial class Desk {
   int[] order={0,1,2,5,3,4};
   for(int k=0;k<order.Length;k++){
    int j=order[k];
-   captions[j]=new Label{BackColor=Color.White,Font=strong,ForeColor=ink,Text=labels[j],TextAlign=ContentAlignment.MiddleLeft};
-   boxes[j]=new EntryField(glyphs[j],j==4){BackColor=Color.White,TabIndex=k};
+   captions[j]=new Label{BackColor=tile,Font=strong,ForeColor=ink,Text=labels[j],TextAlign=ContentAlignment.MiddleLeft};
+   boxes[j]=new EntryField(glyphs[j],j==4){BackColor=tile,TabIndex=k};
    inputs[j]=boxes[j].Value;inputs[j].Text=values[j];inputs[j].AccessibleName=labels[j];
    fields.Controls.Add(captions[j]);fields.Controls.Add(boxes[j]);
   }
   TextBox alias=inputs[0],d=inputs[1],dc=inputs[2],u=inputs[3],p=inputs[4],ns=inputs[5];
   alias.MaxLength=48;
-  var mode=new Tick{TabIndex=6,BackColor=Color.White,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
+  var mode=new Tick{TabIndex=6,BackColor=tile,Font=normal,Text="Просмотр без запроса согласия (по политике Windows)",Checked=item.Silent,AutoSize=true};
   var save=Btn("Проверить и сохранить",232,delegate{});save.TabIndex=7;save.BackColor=aqua;
-  var message=new Label{Font=normal,BackColor=Color.White,ForeColor=blue,Text=fresh?"* Укажите название, которое будет видно в списке серверов.":"Для смены названия пароль не нужен. Для изменения подключения введите доменный пароль."};
+  var message=new Label{Font=normal,BackColor=tile,ForeColor=blue,Text=fresh?"* Укажите название, которое будет видно в списке серверов.":"Для смены названия пароль не нужен. Для изменения подключения введите доменный пароль."};
   Func<bool> renameOnly=()=>!fresh&&p.TextLength==0&&d.Text.Trim()==(item.Domain??"")&&dc.Text.Trim()==(item.Address??"")&&u.Text.Trim()==(item.Login??"")&&ns.Text.Trim()==(item.Dns??"")&&mode.Checked==item.Silent;
   Action refreshCaption=delegate{save.Text=renameOnly()?"Сохранить название":"Проверить и сохранить";};
   foreach(var input in inputs)input.TextChanged+=delegate{refreshCaption();};

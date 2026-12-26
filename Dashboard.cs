@@ -88,15 +88,15 @@ partial class Desk {
  class MetricButton:Button{
   public bool Primary,Hot,UserMetric;
   public Color Accent;
-  public string Extra="";
+  public string Extra="",Glyph="",Percent="";
   public MetricButton(){
-   DoubleBuffered=true;BackColor=Color.White;FlatStyle=FlatStyle.Flat;
+   DoubleBuffered=true;BackColor=tile;FlatStyle=FlatStyle.Flat;
    FlatAppearance.BorderSize=0;UseMnemonic=false;TabStop=true;
   }
   protected override void OnMouseEnter(EventArgs e){Hot=true;Invalidate();base.OnMouseEnter(e);}
   protected override void OnMouseLeave(EventArgs e){Hot=false;Invalidate();base.OnMouseLeave(e);}
   protected override void OnPaint(PaintEventArgs e){
-   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(Color.White);
+   var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);g.Clear(tile);
    bool highlight=Enabled&&(Hot||Focused);
    if(UserMetric){
     if(highlight)Box(g,paper,0,0,Width,Height,10);
@@ -108,10 +108,11 @@ partial class Desk {
    }
    if(!Accent.IsEmpty){
     g.Clear(paper);
-    Box(g,highlight?pale:Color.White,0,0,Width,Height,14);
-    Box(g,Accent,12,15,10,10,5);
-    Txt(g,Extra,Width<155?mini:strong,ink,29,5,Width-32,30);
+    Box(g,highlight?pale:tile,0,0,Width,Height,14);
+    Txt(g,Glyph,smallIcon,Accent,8,6,21,28,true);
+    Txt(g,Extra,Width<155?mini:strong,ink,31,5,Width-34,30);
     Txt(g,Text,big,ink,13,33,Width-35,34);
+    if(Width>=134)Txt(g,Percent,mini,muted,Width-77,33,51,34,true);
     if(Enabled)Txt(g,"\uE76C",smallIcon,blue,Width-27,33,20,34,true);
     return;
    }
@@ -127,7 +128,7 @@ partial class Desk {
   int UserHeading{get{return Math.Min(255,Math.Max(186,Dip(Width)/5));}}
   public void AttachUsers(Action<int> open){
    UserLinks=new MetricButton[4];
-   Color[] colors={blue,Color.FromArgb(36,169,112),coral,Color.FromArgb(230,144,25)};
+   Color[] colors={blue,success,coral,amber};
    for(int i=0;i<4;i++){
     int mode=i;
     var b=UserLinks[i]=new MetricButton{UserMetric=true,TabIndex=7+i,Accent=colors[i],Extra=i==0?"Всего":userFilters[i]};
@@ -152,7 +153,10 @@ partial class Desk {
    for(int i=0;i<Links.Length;i++){
     var metric=(Metric)i;
     var b=Links[i]=new MetricButton{Primary=i==0,TabIndex=i};
-    if(i>=2)b.Accent=new[]{aqua,Color.FromArgb(230,135,44),coral,blue,Color.FromArgb(118,116,145)}[i-2];
+    if(i>=2){
+     b.Accent=new[]{success,amber,warning,blue,muted}[i-2];
+     b.Glyph=new[]{"\uE701","\uE823","\uE8CD","\uE774","\uE9CE"}[i-2];
+    }
     b.Click+=delegate{open(metric);};Controls.Add(b);
    }
    Arrange();
@@ -160,9 +164,9 @@ partial class Desk {
   void Arrange(){
    if(Links[6]==null)return;
    int w=CardWidth,left=LegendLeft(w);
-   for(int i=0;i<2;i++)Links[i].SetBounds(Px(w+Gap+left),Px(84-Trim/2+i*47),Px(Math.Max(1,w-left-8)),Px(40));
+   for(int i=0;i<2;i++)Links[i].SetBounds(Px(w+Gap+left),Px(172-Trim/2+i*47),Px(Math.Max(1,w-left-8)),Px(40));
    int cell=(Dip(Width)-4*Gap-5)/5;
-   for(int i=2;i<7;i++)Links[i].SetBounds(Px((i-2)*(cell+Gap)),Px(232-Trim),Px(cell),Px(74));
+   for(int i=2;i<7;i++)Links[i].SetBounds(Px((i-2)*(cell+Gap)),0,Px(cell),Px(74));
    if(UserLinks!=null){
     int available=Math.Max(1,Dip(Width)-UserHeading-13);
     int[] edges={0,19,42,68,100};
@@ -177,12 +181,13 @@ partial class Desk {
    var devices=Cards[1];
    for(int i=0;i<Links.Length;i++){
     var b=Links[i];b.Extra=i<2?devices.Labels[i]:networkNames[i-2];
+    if(i>=2&&!devices.Missing&&devices.Parts.Sum()>0)b.Percent=(100d*int.Parse(Counts[i-2])/devices.Parts.Sum()).ToString("0.#")+"%";else b.Percent="";
     b.Text=i<2?devices.Number(i):Counts[i-2];b.AccessibleName=b.Extra+"   "+b.Text;
     b.Enabled=allowed;b.Cursor=allowed?Cursors.Hand:Cursors.Default;
    }
   }
-  public static readonly Color PcColor=Color.FromArgb(109,89,205),DcColor=Color.FromArgb(31,194,211);
-  static readonly Color neutral=Color.FromArgb(224,229,240);
+  public static Color PcColor{get{return blue;}} public static Color DcColor{get{return amber;}}
+  static Color neutral{get{return pale;}}
   public class Tile{
    public string Title,Value,Caption,Note,Icon;
    public string[] Labels;
@@ -205,7 +210,7 @@ partial class Desk {
    if(arrow)Txt(g,"\uE76C",smallIcon,lav,right,y-16,18,32,true);
   }
   void Ring(Graphics g,Tile t,int x,int w){
-   int space=LegendLeft(w),r=Math.Min(60-Trim/3,(space-24)*2/5),cx=x+space/2,cy=128-Trim/2;
+   int space=LegendLeft(w),r=Math.Min(55-Trim/3,(space-24)*2/5),cx=x+space/2,cy=212-Trim/2;
    int total=t.Parts.Sum(),used=0;
    using(var pen=new Pen(neutral,Math.Max(8,r/4))){
     if(total==0)g.DrawEllipse(pen,cx-r,cy-r,r*2,r*2);
@@ -234,7 +239,7 @@ partial class Desk {
    var g=Canvas(e.Graphics);int w=CardWidth;
    if(UserLinks!=null){
     int y=UserTop,width=Dip(Width)-5;
-    Shadow(g,0,y,width,74,16);Box(g,Color.White,0,y,width,74,16);
+    Shadow(g,0,y,width,74,16);Box(g,tile,0,y,width,74,16);
     int total=userCounts==null?0:userCounts[0],unknown=total;
     using(var pen=new Pen(neutral,6)){
      g.DrawEllipse(pen,17,y+17,40,40);
@@ -257,17 +262,17 @@ partial class Desk {
    using(var title=UiFont("Segoe UI Semibold",17))
    for(int i=0;i<Cards.Length;i++){
     var t=Cards[i];int x=i*(w+Gap),left=LegendLeft(w);
-    Shadow(g,x,0,w,215-Trim,18);Box(g,Color.White,x,0,w,215-Trim,18);
-    Box(g,Color.FromArgb(30,t.First),x+18,16,34,34,10);
-    Txt(g,t.Icon,symbol,t.First,x+18,16,34,34,true);
-    Txt(g,t.Title,title,ink,x+63,14,w-72,36);
+    Shadow(g,x,88,w,215-Trim,18);Box(g,tile,x,88,w,215-Trim,18);
+    Box(g,Color.FromArgb(30,t.First),x+18,104,34,34,10);
+    Txt(g,t.Icon,symbol,t.First,x+18,104,34,34,true);
+    Txt(g,t.Title,title,ink,x+63,102,w-72,36);
     Ring(g,t,x,w);
-    Box(g,pale,x+left,127-Trim/2,w-left-12,1,0);
+    Box(g,pale,x+left,215-Trim/2,w-left-12,1,0);
     if(i!=1)for(int j=0;j<2;j++)
-     Legend(g,j==0?t.First:t.Second,t.Labels[j],t.Number(j),x+left,104-Trim/2+47*j,w-left-8,false);
+     Legend(g,j==0?t.First:t.Second,t.Labels[j],t.Number(j),x+left,192-Trim/2+47*j,w-left-8,false);
     if(!String.IsNullOrEmpty(t.Note)){
      bool compact=w<370||Trim>0||t.Note.Length>24;
-     Txt(g,t.Note,mini,blue,x+(compact?4:left),compact?183-Trim:167,w-(compact?8:left+6),26,compact);
+     Txt(g,t.Note,mini,blue,x+(compact?4:left),compact?273-Trim:255,w-(compact?8:left+6),26,compact);
     }
    }
   }
@@ -290,13 +295,13 @@ partial class Desk {
   if(stops>0)note="Проверок: "+samples+"  ·  Завершали работу: "+stops;
   overview.Cards=new[]{
    new SummaryStrip.Tile{Title="Серверы",Value=tiles.Count==0?"—":up+" из "+tiles.Count,Caption="доступны",
-    Icon="\uE968",First=Color.FromArgb(13,180,169),Second=coral,Parts=new[]{up,down,pendingServers},
+    Icon="\uE968",First=blue,Second=coral,Parts=new[]{up,down,pendingServers},
     Labels=new[]{"Доступны","Недоступны"},Note=tiles.Count==0?"Нет серверов":pendingServers>0?"Проверка: "+pendingServers:""},
    new SummaryStrip.Tile{Title="Устройства AD",Value=catalogReady?(pcs+dc).ToString():"—",Caption="устройств",
     Icon="\uE7F4",First=SummaryStrip.PcColor,Second=SummaryStrip.DcColor,Parts=new[]{pcs,dc},Missing=!catalogReady,
     Labels=new[]{"Компьютеры","Контроллеры"},Note=catalogReady?"":active<0?"Выберите сервер":"Нет данных AD"},
    new SummaryStrip.Tile{Title="Сегодня · проверки",Value=stats==null?"—":stats.Average,Caption="успешных",
-    Icon="\uE9D9",First=Color.FromArgb(61,184,116),Second=Color.FromArgb(224,229,240),Parts=new[]{ok,samples-ok},
+    Icon="\uE9D9",First=amber,Second=pale,Parts=new[]{ok,samples-ok},
     Labels=new[]{"Успешно","Без связи"},Note=note}
   };
   overview.Counts=counts.Select(n=>catalogReady?n.ToString():"—").ToArray();

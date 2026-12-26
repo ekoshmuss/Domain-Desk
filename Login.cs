@@ -66,7 +66,7 @@ partial class Desk {
   });
   var old=current;
   var replacement=NewOperator(current.Name,password,current.Rights);
-  replacement.AcceptedTerms=old.AcceptedTerms;
+  replacement.AcceptedTerms=old.AcceptedTerms;replacement.Appearance=old.Appearance;
   int index=accounts.IndexOf(old);
   ForgetLogin();
   accounts[index]=replacement;
@@ -89,13 +89,13 @@ partial class Desk {
   string glyph;
   public EntryField(string icon,bool mask){
    glyph=icon;DoubleBuffered=true;BackColor=paper;Size=new Size(412,42);
-   Value=new TextBox{Left=44,Top=11,Width=350,Font=normal,ForeColor=ink,BackColor=Color.White,UseSystemPasswordChar=mask,BorderStyle=BorderStyle.None};
+   Value=new TextBox{Left=44,Top=11,Width=350,Font=normal,ForeColor=ink,BackColor=tile,UseSystemPasswordChar=mask,BorderStyle=BorderStyle.None};
    Value.GotFocus+=delegate{Invalidate();};Value.LostFocus+=delegate{Invalidate();};Controls.Add(Value);
    MouseDown+=delegate{Value.Focus();};
   }
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);Box(g,Value.Focused?lav:pale,0,0,Width,Height,11);
-   Box(g,Color.White,1,1,Width-2,Height-2,10);
+   Box(g,tile,1,1,Width-2,Height-2,10);
    Txt(g,glyph,smallIcon,blue,8,0,30,Height,true);
   }
  }
@@ -168,7 +168,7 @@ partial class Desk {
     submit=Btn(first?"Создать администратора":reset?"Сменить пароль":"Войти",412,Submit);
    }
    y+=8;submit.SetBounds(251,y,412,42);submit.TabIndex=y;Controls.Add(submit);AcceptButton=submit;
-   message=Caption("",y+51,44,normal,Color.FromArgb(161,52,83));
+   message=Caption("",y+51,44,normal,warning);
    var close=(SoftButton)Btn("×",30,delegate{Close();});
    close.SetBounds(657,12,30,30);close.Glyph="\uE711";close.AccessibleName="Закрыть";close.BackColor=lav;close.TabIndex=999;Controls.Add(close);
    ClientSize=new Size(701,y+102);LayoutScale(this);ResumeLayout(true);RoundWindow(this);

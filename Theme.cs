@@ -5,7 +5,58 @@ using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using System.Linq;
 partial class Desk {
- static readonly Color paper=Color.FromArgb(245,243,254),ink=Color.FromArgb(51,45,101),lav=Color.FromArgb(154,137,230),aqua=Color.FromArgb(17,193,189),mint=Color.FromArgb(103,205,123),coral=Color.FromArgb(247,107,100),pale=Color.FromArgb(233,229,251);
+ static Color paper,ink,lav,aqua,mint,coral,pale,blue,tile,side,muted,brand,onBrand,amber,warning,success;
+ static int scheme;
+ static bool night{get{return scheme>=6;}}
+ static readonly string[] paletteLabels={"Глубокий синий","Морской","Серо-бирюзовый","Сливочный","Янтарный","Терракотовый"};
+ static readonly int[] palette={0x103149,0x286480,0x80A8AD,0xFFF4E2,0xE49230,0xB44821};
+ static Color Shade(int value){return Color.FromArgb(unchecked((int)0xff000000)|value);}
+ static Color Contrast(Color color){
+  return color.R*299+color.G*587+color.B*114>146000?Shade(0x081F2B):Color.White;
+ }
+ static Color[] Swatch(){
+  return new[]{paper,ink,lav,aqua,mint,coral,pale,blue,tile,side,muted,brand,onBrand,amber,warning,success};
+ }
+ static void SetScheme(int value){
+  scheme=value>=0&&value<12?value:0;
+  int index=scheme%6;
+  paper=Shade(night?0x091E2D:0xF5EFE7);side=Shade(night?0x081B29:0xF0E9DF);
+  tile=Shade(night?0x173447:0xFFFBF5);ink=Shade(night?0xF7F4ED:0x102E40);
+  muted=Shade(night?0xB2C8D3:0x546570);pale=Shade(night?0x284859:0xE9E1D7);
+  brand=Shade((night?new[]{0xC3D9DD,0x80BDD9,0x90C0C5,0xFFF4E2,0xFFBC72,0xF38761}:palette)[index]);
+  onBrand=Contrast(brand);
+  blue=Shade((night?new[]{0xC3D9DE,0x91CCE9,0x99D4CD,0xFFF3D9,0xFFBF79,0xFF9877}:new[]{0x103148,0x235D78,0x366467,0x77542F,0x8B4A08,0x9E3E1D})[index]);
+  lav=Shade(night?0x416379:0x536F7D);aqua=Shade(night?0x397383:0x246782);
+  mint=Shade(night?0x277361:0x26745E);coral=Shade(night?0xB04836:0xAD462C);
+  amber=Shade(night?0xF9B765:0xCD7A24);warning=Shade(night?0xFFAA8D:0xA03623);success=Shade(night?0x92D9C6:0x236C58);
+ }
+ static void Recolor(Control root,Color[] before,Color[] after){
+  Func<Color,Color> convert=c=>{int i=Array.IndexOf(before,c);return i<0?c:after[i];};
+  var background=root.BackColor;var text=root.ForeColor;
+  foreach(Control child in root.Controls)Recolor(child,before,after);
+  root.BackColor=convert(background);root.ForeColor=convert(text);
+  var button=root as SoftButton;if(button!=null)button.Surface=convert(button.Surface);
+  var metric=root as MetricButton;if(metric!=null)metric.Accent=convert(metric.Accent);
+  root.Invalidate();
+ }
+ [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+ static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
+ void ThemeTitle(){
+  if(!IsHandleCreated)return;
+  int dark=night?1:0;
+  DwmSetWindowAttribute(Handle,20,ref dark,4);
+ }
+ void ChooseScheme(int value){
+  if(value==scheme||current==null||value<0||value>=12)return;
+  var previous=current.Appearance;
+  try{current.Appearance=(byte)value;Save(false);}
+  catch(Exception ex){current.Appearance=previous;Failure("Оформление не сохранено",ex.Message);return;}
+  var old=Swatch();SetScheme(value);var next=Swatch();
+  Recolor(this,old,next);ThemeTitle();
+  if(toast!=null&&!toast.IsDisposed)Recolor(toast,old,next);
+  if(monitoring!=null)UpdateSummary();
+  rail.AnimateTheme();
+ }
  static readonly int[] zoomSteps={90,100,110,115,120,125,130,135,140,150,160,175,200};
  static string profileKey{get{return @"HKEY_CURRENT_USER\Software\DomainDesk"+(folder==Locations.Root?"":@"\Profiles\"+System.IO.Path.GetFileName(folder));}}
  static int ValidZoom(int value,Size area){
@@ -26,7 +77,7 @@ partial class Desk {
  static float density=zoomPercent==0?autoDensity:zoomPercent/100f;
  static readonly Dictionary<float,Font[]> zoomFonts=new Dictionary<float,Font[]>();
  static Font mini,normal,strong,big,symbol,smallIcon,rowText,rowName,badge,rowIcon;
- static Desk(){SetZoom(zoomPercent);}
+ static Desk(){SetScheme(0);SetZoom(zoomPercent);}
  static void SetZoom(int percent){
   zoomPercent=percent;density=percent==0?autoDensity:percent/100f;
   Font[] fonts;
@@ -71,7 +122,7 @@ partial class Desk {
  static void Shadow(Graphics g,int x,int y,int width,int height,int radius){
   for(int i=4;i>=1;i--){
    int pad=i/2;
-   Box(g,Color.FromArgb(5+(4-i)*3,56,38,126),x-pad,y+i-pad,width+2*pad,height+pad,radius+pad);
+   Box(g,Color.FromArgb(5+(4-i)*3,10,26,39),x-pad,y+i-pad,width+2*pad,height+pad,radius+pad);
   }
  }
  static void Box(Graphics g,Color c,int x,int y,int w,int h,int r){
@@ -120,8 +171,8 @@ partial class Desk {
    var g=Canvas(e.Graphics);g.Clear(paper);
    int w=Dip(Width)-(ClockBadge||HealthBadge?4:10),h=Dip(Height),y=(h-34)/2;
    if(w<40||Text=="")return;
-   Color tint=Error?Color.FromArgb(169,44,64):ClockBadge||HealthBadge?ForeColor:blue;
-   Box(g,Color.White,0,y,w,34,12);
+   Color tint=Error?warning:ClockBadge||HealthBadge?ForeColor:blue;
+   Box(g,tile,0,y,w,34,12);
    Box(g,ClockBadge?pale:Color.FromArgb(Error?32:HealthBadge?23:13,tint),0,y,w,34,12);
    if(HealthBadge){
     Box(g,Color.FromArgb(32,tint),12,y+8,18,18,9);
@@ -217,8 +268,8 @@ partial class Desk {
    return Color.FromArgb((int)Math.Round(a.R+(b.R-a.R)*t),(int)Math.Round(a.G+(b.G-a.G)*t),(int)Math.Round(a.B+(b.B-a.B)*t));
   }
   public IconColors(Color color,double t){
-   Fill=Blend(color,Color.White,t);
-   Ink=t==0?Color.White:Blend(Color.White,ControlPaint.Dark(color,.15f),t);
+   Fill=Blend(color,tile,t);
+   Ink=Blend(Contrast(color),night?IconColors.Blend(color,ink,.56):ControlPaint.Dark(color,.15f),t);
    Border=t==0?Color.Empty:Color.FromArgb((int)(255*t),color);
   }
  }
@@ -271,7 +322,7 @@ partial class Desk {
     }
    }else{
     Box(g,c,0,0,Width,Height,10);
-    Txt(g,Glyph??Text,Glyph==null?strong:symbol,Enabled?ForeColor:Color.FromArgb(145,134,182),4,0,Width-8,Height,true);
+    Txt(g,Glyph??Text,Glyph==null?strong:symbol,Enabled?Contrast(c):muted,4,0,Width-8,Height,true);
    }
    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(Px(6),Px(6),Px(Width-12),Px(Height-12)));
   }
@@ -298,7 +349,69 @@ partial class Desk {
   double t=Math.Min(1,clock.Elapsed.TotalMilliseconds/SelectionDuration);
   return t*t*(3-2*t);
  }
+ class ThemeSwitch:Button{
+  readonly Timer timer=new Timer{Interval=15};
+  readonly System.Diagnostics.Stopwatch watch=new System.Diagnostics.Stopwatch();
+  double pos=night?1:0,from;
+  public ThemeSwitch(Desk owner){
+   FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;DoubleBuffered=true;ResizeRedraw=true;
+   BackColor=side;Cursor=Cursors.Default;AccessibleName="Сменить тему";
+   AccessibleDescription=night?"Тёмная тема":"Светлая тема";
+   Click+=delegate(object sender,EventArgs e){
+    if(!owner.tabs.Enabled)return;
+    var mouse=e as MouseEventArgs;
+    bool dark=mouse!=null&&Dip(Width)>=85?mouse.X>=Width/2:!night;
+    owner.ChooseScheme(scheme%6+(dark?6:0));
+   };
+   timer.Tick+=delegate{
+    double t=SelectionProgress(watch);
+    pos=from+((night?1:0)-from)*t;
+    if(t>=1)timer.Stop();
+    Invalidate();
+   };
+   Disposed+=delegate{timer.Dispose();};
+  }
+  public void Slide(){
+   from=pos;watch.Restart();timer.Start();
+   AccessibleDescription=night?"Тёмная тема":"Светлая тема";
+  }
+  static void Sun(Graphics g,Pen pen,int x,int y){
+   g.DrawEllipse(pen,x-4,y-4,8,8);
+   for(int i=0;i<8;i++){
+    float a=(float)Math.Cos(i*Math.PI/4),b=(float)Math.Sin(i*Math.PI/4);
+    g.DrawLine(pen,x+7*a,y+7*b,x+9*a,y+9*b);
+   }
+  }
+  static void Moon(Graphics g,Pen pen,int x,int y){
+   using(var path=new GraphicsPath()){
+    path.AddBezier(x-1,y-9,x-14,y-6,x-9,y+13,x+4,y+7);
+    path.AddBezier(x+4,y+7,x+6,y+6,x+8,y+4,x+9,y+1);
+    path.AddBezier(x+9,y+1,x+2,y+4,x-4,y-2,x-1,y-9);
+    g.DrawPath(pen,path);
+   }
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   var g=Canvas(e.Graphics);g.Clear(side);int w=Dip(Width),h=Dip(Height),y=h/2;
+   bool narrow=w<85;int half=narrow?w:w/2;
+   Box(g,pale,0,0,w,h,y);
+   Box(g,brand,3+(narrow?0:(int)Math.Round((w-half)*pos)),3,half-6,h-6,y-3);
+   using(var p=new Pen(onBrand,1.75f){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round}){
+    if(narrow){if(night)Moon(g,p,w/2,y);else Sun(g,p,w/2,y);}
+    else{
+     p.Color=pos<.5?onBrand:muted;Sun(g,p,w/4,y);
+     p.Color=pos>=.5?onBrand:muted;Moon(g,p,3*w/4,y);
+    }
+   }
+   if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(1,1,Width-2,Height-2));
+  }
+ }
  class Rail:Control{
+  readonly ThemeSwitch theme;
+  public void AnimateTheme(){theme.Slide();}
+  void PlaceTheme(){
+   int w=Dip(Width)-5,span=w<185?42:Math.Min(158,w-36);
+   theme.SetBounds(Px((w-span)/2),Height-Px(126),Px(span),Px(38));
+  }
   readonly Bitmap logo=Brand.Image(Px(32));
   readonly IconHover exitFade;
   readonly Timer selection=new Timer{Interval=15};
@@ -309,7 +422,7 @@ partial class Desk {
 
   public Rail(Desk owner){
    exitFade=new IconHover(this,Invalidate);
-   app=owner;Width=208;Dock=DockStyle.Left;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;
+   app=owner;theme=new ThemeSwitch(owner);Controls.Add(theme);SizeChanged+=delegate{PlaceTheme();};Width=208;Dock=DockStyle.Left;DoubleBuffered=true;ResizeRedraw=true;BackColor=paper;
    Cursor=Cursors.Default;AccessibleName="Навигация";TabStop=true;
    selection.Tick+=delegate{
     if(movement.ElapsedMilliseconds>=SelectionDuration)FinishSelection();
@@ -336,7 +449,7 @@ partial class Desk {
   }
 
   int MenuTop{get{return 92+Math.Max(0,Math.Min(27,(Dip(Width)-70)*27/115));}}
-  int Step{get{return Math.Min(51,Math.Max(30,(Dip(Height)-MenuTop-(Dip(Height)>660?190:109))/Math.Max(1,app.tabs.TabCount)));}}
+  int Step{get{return Math.Min(51,Math.Max(24,(Dip(Height)-MenuTop-(Dip(Height)>680?201:140))/Math.Max(1,app.tabs.TabCount)));}}
   int Y(int i){return MenuTop+i*Step;}
   static void Lettering(Graphics g,string text,Font face,Color color,int x,int y,int room,float spacing){
    using(var format=StringFormat.GenericTypographic)
@@ -355,53 +468,52 @@ partial class Desk {
   protected override void OnPaint(PaintEventArgs e){
    var g=Canvas(e.Graphics);int Width=Dip(this.Width),Height=Dip(this.Height);bool full=Width>=185;int w=Width-5;
    Shadow(g,-22,0,w+23,Height-2,22);
-   Box(g,blue,-22,0,w+22,Height,22);
+   Box(g,side,-22,0,w+22,Height,22);
    if(full){
-    var accent=Color.FromArgb(134,255,241);
+    var accent=blue;
     g.DrawImage(logo,17,14,34,34);
     using(var title=new Font("Segoe UI",w<218?14:16,FontStyle.Bold,GraphicsUnit.Pixel))
-     Lettering(g,"DOMAINDESK",title,Color.White,62,19,w-107,1.05f);
+     Lettering(g,"DOMAINDESK",title,ink,62,19,w-107,1.05f);
     Box(g,accent,19,57,3,34,1);
     using(var tagline=new Font("Segoe UI Semibold",11,GraphicsUnit.Pixel)){
-     Lettering(g,"ВАШ ПОМОЩНИК",tagline,Color.White,33,53,w-45,1.6f);
+     Lettering(g,"ВАШ ПОМОЩНИК",tagline,ink,33,53,w-45,1.6f);
      Lettering(g,"В СЛОЖНОМ",tagline,accent,33,72,w-45,1.6f);
     }
    }
-   Txt(g,"\uE700",symbol,Color.White,full?w-42:5,full?14:18,full?32:w-10,full?32:45,true);
-   Box(g,Color.FromArgb(149,136,207),15,MenuTop-15,w-30,1,0);
+   Txt(g,"\uE700",symbol,ink,full?w-42:5,full?14:18,full?32:w-10,full?32:45,true);
+   Box(g,pale,15,MenuTop-15,w-30,1,0);
    int selected=app.tabs.SelectedIndex;
    position=movement.IsRunning?origin+(selected-origin)*SelectionProgress(movement):selected;
    int top=Y(0)+(int)Math.Round(position*Step),height=Step-7;
    if(hover>=0&&hover<app.tabs.TabCount&&hover!=selected)
-    Box(g,Color.FromArgb(130,115,197),10,Y(hover),w-20,height,10);
-   if(selected>=0)Box(g,Color.White,10,top,w-20,height,10);
+    Box(g,pale,10,Y(hover),w-20,height,10);
+   if(selected>=0)Box(g,brand,10,top,w-20,height,10);
    for(int i=0;i<app.tabs.TabCount;i++){
     int y=Y(i);
-    DrawEntry(g,i,y,w,full,y==top?blue:Color.White,false);
+    DrawEntry(g,i,y,w,full,y==top?onBrand:ink,false);
     if(y!=top&&y<top+height&&y+height>top){
      var saved=g.Save();
      g.SetClip(new Rectangle(10,top,w-20,height),CombineMode.Intersect);
-     DrawEntry(g,i,y,w,full,blue,true);
+     DrawEntry(g,i,y,w,full,onBrand,true);
      g.Restore(saved);
     }
    }
-   if(full&&Height>660){
-    Txt(g,"КОНТРОЛЛЕР",mini,pale,20,Height-164,w-35,19);
-    Txt(g,active<0?"Не выбран":servers[active].Name,strong,Color.White,20,Height-141,w-36,21);
-    Box(g,Color.FromArgb(145,131,211),20,Height-106,w-40,5,3);
-    Box(g,app.online==false?coral:app.online==true?mint:pale,20,Height-106,app.online==true?w-40:24,5,3);
+   if(full&&Height>680){
+    Txt(g,"КОНТРОЛЛЕР",mini,muted,20,Height-188,w-35,19);
+    Box(g,app.online==false?warning:app.online==true?success:muted,20,Height-157,8,8,4);
+    Txt(g,active<0?"Не выбран":servers[active].Name,strong,ink,35,Height-164,w-43,21);
    }
-   Box(g,Color.FromArgb(149,136,207),15,Height-78,w-30,1,0);
+   Box(g,pale,15,Height-78,w-30,1,0);
    if(full){
     Box(g,Color.FromArgb(249,209,163),15,Height-56,36,36,18);
-    Txt(g,(localName??" ").Substring(0,1).ToUpper(),strong,ink,15,Height-56,36,36,true);
+    Txt(g,(localName??" ").Substring(0,1).ToUpper(),strong,Shade(0x173447),15,Height-56,36,36,true);
     int available=ExitBounds().Left-66;
-    Txt(g,localName,strong,Color.White,60,Height-60,available,22);
-    Txt(g,Role,mini,pale,60,Height-39,available,20);
+    Txt(g,localName,strong,ink,60,Height-60,available,22);
+    Txt(g,Role,mini,muted,60,Height-39,available,20);
    }
    var exit=ExitBounds();
    float cx=exit.X+18,cy=exit.Y+18;
-   using(var p=new Pen(IconColors.Blend(Color.White,Color.FromArgb(134,255,241),exitFade[0]),2.5f)){
+   using(var p=new Pen(IconColors.Blend(ink,blue,exitFade[0]),2.5f)){
     p.StartCap=p.EndCap=LineCap.Round;p.LineJoin=LineJoin.Round;
     g.DrawArc(p,cx-10.5f,cy-10.5f,21,21,228,312);
     g.DrawLine(p,cx-10.5f,cy,cx+5,cy);
