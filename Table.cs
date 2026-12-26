@@ -270,7 +270,7 @@ partial class Desk{
    Box(g,pale,0,h-Footer,w,Footer,18);Box(g,pale,0,h-Footer,w,22,0);
    if(LastStart>0){
     Box(g,pale,w-13,Header+6,8,TrackHeight,4);
-    Box(g,drag>=0?blue:lav,w-13,ThumbTop,8,ThumbHeight,4);
+    Box(g,ScrollThumb(drag>=0),w-13,ThumbTop,8,ThumbHeight,4);
    }
    string range=Items.Count==0?"Всего   0":"Показано   "+(Start+1)+"–"+End+"   из   "+Items.Count;
    Txt(g,range,mini,ink,18,h-Footer,w-36,Footer);

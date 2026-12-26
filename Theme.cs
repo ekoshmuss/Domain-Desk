@@ -327,8 +327,123 @@ partial class Desk {
    if(Focused&&ShowFocusCues)ControlPaint.DrawFocusRectangle(g,new Rectangle(Px(6),Px(6),Px(Width-12),Px(Height-12)));
   }
  }
+ static Color ScrollThumb(bool active){
+  return active?blue:IconColors.Blend(blue,muted,.46);
+ }
+ // Paint the non-client vertical strip without changing the layout or scroll range.
+ // The original control continues to handle wheel, focus and keyboard navigation.
+ sealed class ScrollSkin:NativeWindow{
+  [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+  struct ScrollInfo{
+   public int size,mask,min,max,page,pos,track;
+   public int Last{get{return max-Math.Max(0,page-1);}}
+  }
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern bool GetScrollInfo(IntPtr window,int bar,ref ScrollInfo info);
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern IntPtr GetWindowDC(IntPtr window);
+  [System.Runtime.InteropServices.DllImport("user32.dll")]
+  static extern int ReleaseDC(IntPtr window,IntPtr dc);
+  [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW")]
+  static extern IntPtr SendScroll(IntPtr window,int msg,IntPtr code,IntPtr data);
+  readonly Control owner;
+  int grab=-1;
+  public ScrollSkin(Control c){
+   owner=c;
+   c.HandleCreated+=delegate{AssignHandle(c.Handle);};
+   c.HandleDestroyed+=delegate{if(Handle!=IntPtr.Zero)ReleaseHandle();grab=-1;};
+   if(c.IsHandleCreated)AssignHandle(c.Handle);
+   c.BackColorChanged+=delegate{Draw(IntPtr.Zero);};
+   c.Invalidated+=delegate{if(!painting)Draw(IntPtr.Zero);};
+   var panel=c as ScrollableControl;
+   if(panel!=null)panel.Scroll+=delegate{Draw(IntPtr.Zero);};
+  }
+  bool painting;
+  bool Measure(out ScrollInfo info,out Rectangle bar,out Rectangle thumb){
+   info=new ScrollInfo{size=28,mask=7};
+   bar=thumb=Rectangle.Empty;
+   if(Handle==IntPtr.Zero||owner.IsDisposed||owner.Disposing)return false;
+   int width=owner.Width-owner.ClientSize.Width;
+   int height=owner.ClientSize.Height;
+   if(width<5||height<8||!GetScrollInfo(Handle,1,ref info)||info.Last<=info.min)return false;
+   bar=new Rectangle(owner.ClientSize.Width,0,width,height);
+   int gap=Math.Min(5,Px(4)),track=height-2*gap;
+   int length=Math.Min(track,Math.Max(Px(30),(int)((long)track*info.page/(info.max-info.min+1))));
+   int y=gap+(int)Math.Round((track-length)*(double)(info.pos-info.min)/(info.Last-info.min));
+   int thick=Math.Min(Math.Max(3,width-4),Px(8));
+   thumb=new Rectangle(bar.X+(width-thick)/2,y,thick,length);
+   return true;
+  }
+  void Draw(IntPtr print){
+   if(painting)return;
+   ScrollInfo info;Rectangle bar,thumb;
+   if(!Measure(out info,out bar,out thumb))return;
+   IntPtr dc=print==IntPtr.Zero?GetWindowDC(Handle):print;
+   if(dc==IntPtr.Zero)return;
+   painting=true;
+   try{
+    using(var g=Graphics.FromHdc(dc)){
+     g.SetClip(bar);
+     using(var background=new SolidBrush(owner.BackColor))g.FillRectangle(background,bar);
+     int gap=Math.Min(5,Px(4));
+     Box(g,pale,thumb.X,gap,thumb.Width,bar.Height-2*gap,thumb.Width/2);
+     Box(g,ScrollThumb(grab>=0),thumb.X,thumb.Y,thumb.Width,thumb.Height,thumb.Width/2);
+    }
+   }finally{
+    if(print==IntPtr.Zero)ReleaseDC(Handle,dc);
+    painting=false;
+   }
+  }
+  void MoveTo(ScrollInfo info,int target){
+   int next=Math.Max(info.min,Math.Min(info.Last,target));
+   if(next==info.pos)return;
+   var panel=owner as ScrollableControl;
+   if(panel!=null)panel.AutoScrollPosition=new Point(-panel.AutoScrollPosition.X,next);
+   else if(owner is ListBox)((ListBox)owner).TopIndex=next;
+   else SendScroll(Handle,0x115,new IntPtr(unchecked((next<<16)|4)),IntPtr.Zero);
+   Draw(IntPtr.Zero);
+  }
+  protected override void WndProc(ref Message m){
+   const int NcClick=0xA1,NcDoubleClick=0xA3,NcMove=0xA0,MouseMove=0x200,MouseUp=0x202,LostCapture=0x215;
+   if((m.Msg==NcClick||m.Msg==NcDoubleClick||m.Msg==NcMove)&&m.WParam.ToInt32()==7){
+    ScrollInfo info;Rectangle bar,thumb;
+    if(Measure(out info,out bar,out thumb)){
+     if(m.Msg!=NcMove){
+      long point=m.LParam.ToInt64();
+      int y=owner.PointToClient(new Point((short)point,(short)(point>>16))).Y;
+      if(y>=thumb.Top&&y<thumb.Bottom){grab=y-thumb.Y;owner.Capture=true;}
+      else MoveTo(info,info.pos+(y<thumb.Top?-1:1)*Math.Max(1,info.page));
+      Draw(IntPtr.Zero);
+     }
+     m.Result=IntPtr.Zero;return;
+    }
+   }
+   if(grab>=0){
+    if(m.Msg==MouseMove){
+     ScrollInfo info;Rectangle bar,thumb;
+     if(Measure(out info,out bar,out thumb)){
+      int gap=Math.Min(5,Px(4)),travel=bar.Height-2*gap-thumb.Height;
+      int y=(short)(m.LParam.ToInt64()>>16)-grab-gap;
+      if(travel>0)MoveTo(info,info.min+(int)Math.Round((info.Last-info.min)*(double)Math.Max(0,Math.Min(travel,y))/travel));
+     }
+     return;
+    }
+    if(m.Msg==MouseUp||m.Msg==LostCapture){
+     grab=-1;if(m.Msg==MouseUp)owner.Capture=false;Draw(IntPtr.Zero);
+     if(m.Msg==MouseUp)return;
+    }
+   }
+   base.WndProc(ref m);
+   switch(m.Msg){
+    case 0x317:if((m.LParam.ToInt64()&2)!=0)Draw(m.WParam);break; // WM_PRINT, PRF_NONCLIENT
+    case 0x85:case 0x0F:case 0x47:case 0x115:case 0x20A:case 0x100:case 0x101:
+    case 0x7D:case 0x2A2:case 0x2E3:case 0x318:case 0x0C:case 0xB1:
+     Draw(IntPtr.Zero);break;
+   }
+  }
+ }
  class Sheet:Panel {
-  public Sheet(string title){Text=title;Dock=DockStyle.Fill;DoubleBuffered=true;}
+  public Sheet(string title){new ScrollSkin(this);Text=title;Dock=DockStyle.Fill;DoubleBuffered=true;}
  }
  class Deck:Panel{
   public List<Sheet> TabPages=new List<Sheet>();

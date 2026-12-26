@@ -144,7 +144,7 @@ partial class Desk {
   changes.Controls.Add(new RichTextBox{Name="ReleaseNotes",AccessibleName="Что нового",Left=14,Top=10,
    Width=410,Height=changes.Height-20,Font=normal,ForeColor=ink,BackColor=tile,BorderStyle=BorderStyle.None,
    DetectUrls=false,ReadOnly=true,WordWrap=true,ScrollBars=RichTextBoxScrollBars.Vertical,Text=ChangeList(notes)});
-  f.Controls.Add(changes);
+  new ScrollSkin(changes.Controls[0]);f.Controls.Add(changes);
   f.Caption("Подтвердите запрос администратора Windows. После установки DomainDesk запустится снова.",25,height-111,439,42,mini,ink);
   var ok=Btn("Обновить",176,delegate{f.DialogResult=DialogResult.OK;});
   ok.BackColor=aqua;f.Actions(ok);f.Finish();return f;
@@ -184,7 +184,7 @@ partial class Desk {
   }
   var body=new DialogCard{Left=22,Top=signIn?98:74,Width=w-44,Height=h-(signIn?212:150),Padding=new Padding(17,14,9,14)};
   var reader=Agreement.Reader(normal,ink,blue);reader.BackColor=tile;reader.Dock=DockStyle.Fill;
-  body.Controls.Add(reader);f.Controls.Add(body);
+  new ScrollSkin(reader);body.Controls.Add(reader);f.Controls.Add(body);
   if(signIn){
    var agree=new Tick{Text="Я принимаю условия пользовательского соглашения",BackColor=paper,TabIndex=1};
    agree.SetBounds(24,h-109,w-48,40);

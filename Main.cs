@@ -223,6 +223,7 @@ partial class Desk {
     int index=SelectSession(options.Length,delegate{
      using(var f=new Popup("Выбор сеанса • "+label,"\uE7F4",476,341)){
       var choices=new ListBox{BackColor=tile,ForeColor=ink,Left=24,Top=74,Width=428,Height=149,IntegralHeight=false,BorderStyle=BorderStyle.None,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=Px(36)};
+      new ScrollSkin(choices);
       choices.DrawItem+=(sender,draw)=>{
        if(draw.Index<0)return;
        bool on=(draw.State&DrawItemState.Selected)!=0;

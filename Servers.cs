@@ -12,6 +12,7 @@ partial class Desk {
  void SetupServers(){
   serverPage=new Sheet("Настройки"){Tag=5,BackColor=paper};
   serverList=new Panel{Dock=DockStyle.Fill,BackColor=paper,AutoScroll=true};
+  new ScrollSkin(serverList);
   serverPage.Controls.Add(serverList);
   tabs.Add(serverPage);
   resetEditor=ShowServerList;

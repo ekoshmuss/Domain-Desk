@@ -145,6 +145,7 @@ partial class Desk {
   cardStack.ClientSizeChanged+=delegate{ResizeTiles();};
 
   var body=new DashboardBody{Dock=DockStyle.Fill,BackColor=paper};
+  new ScrollSkin(body);new ScrollSkin(cardStack);
   body.Controls.Add(cardStack);body.Controls.Add(subtitle);body.Controls.Add(overview);
   monitoring.Controls.Add(body);monitoring.Controls.Add(bar);tabs.Add(monitoring);
   Action fit=delegate{

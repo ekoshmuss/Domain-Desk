@@ -162,7 +162,7 @@ partial class Desk {
    using(var dialog=new Popup("Подробности ошибки","\uE7BA",500,335)){
     var box=new RichTextBox{Left=22,Top=74,Width=456,Height=178,Font=normal,BackColor=tile,
      ForeColor=ink,ReadOnly=true,DetectUrls=false,BorderStyle=BorderStyle.None,Text=title+"\r\n\r\n"+detail};
-    dialog.Controls.Add(box);
+    new ScrollSkin(box);dialog.Controls.Add(box);
     var done=Btn("Закрыть",150,delegate{dialog.Close();});done.SetBounds(328,273,150,39);
     dialog.Controls.Add(done);dialog.Finish();dialog.ShowDialog(this);
    }

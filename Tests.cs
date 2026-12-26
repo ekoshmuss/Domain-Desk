@@ -147,6 +147,50 @@ partial class Desk {
    MoveTo(-1);if(WhitePixels(0)!=first)throw new Exception("Stale hover");
   }
  }
+ [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageW")]
+ static extern IntPtr ScrollTestMessage(IntPtr hwnd,int message,IntPtr arg,IntPtr data);
+ static void CheckScrollbar(Control view,bool bottom){
+  using(var frame=new System.Drawing.Bitmap(view.Width,view.Height)){
+   view.DrawToBitmap(frame,new System.Drawing.Rectangle(System.Drawing.Point.Empty,view.Size));
+   int x=(view.Width+view.ClientSize.Width)/2,y=bottom?view.ClientSize.Height-13:13;
+   if(view.Width<=view.ClientSize.Width||frame.GetPixel(x,y).ToArgb()!=ScrollThumb(false).ToArgb())
+    throw new Exception("Scroll thumb "+view.GetType().Name+" "+scheme+" "+bottom+" "+view.Size+" "+view.ClientSize+" "+frame.GetPixel(Math.Min(view.Width-1,x),y)+" vs "+ScrollThumb(false));
+   if(frame.GetPixel(x,view.ClientSize.Height/2).ToArgb()!=pale.ToArgb())throw new Exception("Scroll track "+view.GetType().Name);
+  }
+ }
+ public static void TestScrollAppearance(){
+  int before=scheme,zoom=zoomPercent;
+  try{
+   SetZoom(100);SetScheme(0);
+   using(var host=new Form{ClientSize=new System.Drawing.Size(360,200),StartPosition=FormStartPosition.Manual,Left=-6000,Top=-6000,ShowInTaskbar=false,Opacity=0}){
+    var panel=new Sheet("Test"){BackColor=paper,AutoScroll=true,AutoScrollMinSize=new System.Drawing.Size(0,1300)};
+    host.Controls.Add(panel);host.Show();host.PerformLayout();
+    for(int i=0;i<12;i++){
+     var colors=Swatch();SetScheme(i);Recolor(host,colors,Swatch());
+     CheckScrollbar(panel,false);
+    }
+    Action<Control> dragToEnd=view=>{
+     var p=view.PointToScreen(new System.Drawing.Point(view.Width-8,12));
+     ScrollTestMessage(view.Handle,0xA1,new IntPtr(7),new IntPtr((p.Y<<16)|(p.X&65535)));
+     ScrollTestMessage(view.Handle,0x200,new IntPtr(1),new IntPtr(198<<16));
+     ScrollTestMessage(view.Handle,0x202,IntPtr.Zero,new IntPtr(198<<16));
+    };
+    dragToEnd(panel);
+    if(panel.AutoScrollPosition.Y!=-1100||panel.Capture)throw new Exception("Panel thumb drag");
+    CheckScrollbar(panel,true);
+    panel.Visible=false;
+    var reader=Agreement.Reader(normal,ink,blue);reader.BackColor=tile;reader.Dock=DockStyle.Fill;
+    new ScrollSkin(reader);host.Controls.Add(reader);reader.BringToFront();host.PerformLayout();
+    CheckScrollbar(reader,false);
+    dragToEnd(reader);CheckScrollbar(reader,true);reader.Visible=false;
+    var sessions=new ListBox{BorderStyle=BorderStyle.None,IntegralHeight=false,Dock=DockStyle.Fill,BackColor=tile};
+    for(int i=0;i<80;i++)sessions.Items.Add("Session "+i);
+    new ScrollSkin(sessions);host.Controls.Add(sessions);sessions.BringToFront();host.PerformLayout();
+    CheckScrollbar(sessions,false);dragToEnd(sessions);CheckScrollbar(sessions,true);
+   }
+   Console.WriteLine("Themed scrollbars, all colors, native panel drag and agreement OK");
+  }finally{SetScheme(before);SetZoom(zoom);}
+ }
  public static void TestHover(){
   int previous=zoomPercent;
   try{
@@ -818,6 +862,7 @@ class Tests{[STAThread]static void Main(string[] args){
   Desk.TestRouting();
   Desk.TestControlModes();
   Desk.TestUpdateNotice();
+  Desk.TestScrollAppearance();
   Desk.TestHover();
   Desk.TestAgreement();
   if(args.Length==0||args[0]!="--agreement")Desk.Test();
